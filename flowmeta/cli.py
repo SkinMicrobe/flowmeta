@@ -12,9 +12,13 @@ from .flowmeta_base import flowmeta_base, DEFAULT_SUFFIX1, DEFAULT_SUFFIX2
 # Email: interlaken@smu.edu.cn
 # Affiliation: Southern Medical University
 # Last Modified: 2025-11-15
-def build_parser():
+def build_parser(prog=None):
+	# Determine program name from argv if not provided
+	if prog is None:
+		prog = Path(sys.argv[0]).name
+
 	parser = argparse.ArgumentParser(
-		prog="flowmeta_base",
+		prog=prog,
 		description="Run the integrated flowmeta metagenomic pipeline",
 		formatter_class=argparse.ArgumentDefaultsHelpFormatter,
 		epilog=(
@@ -25,6 +29,7 @@ def build_parser():
 			"10 merge OTU/MPA/Bracken matrices. Use --step N to resume from a specific step."
 		),
 	)
+	parser.add_argument("-v", "--version", action="version", version=f"{prog} 0.1.6")
 	parser.add_argument("--input_dir", required=True, help="Directory containing raw FASTQ files")
 	parser.add_argument("--output_dir", required=True, help="Directory to write pipeline outputs")
 	parser.add_argument("--db_bowtie2", required=True, help="Path prefix to Bowtie2 host index")

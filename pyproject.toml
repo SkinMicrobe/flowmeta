@@ -16,6 +16,7 @@ dependencies = [
 ]
 
 [project.scripts]
+flowmeta = "flowmeta.cli:main"
 flowmeta_base = "flowmeta.cli:main"
 
 [tool.setuptools]
