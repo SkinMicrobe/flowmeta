@@ -251,7 +251,7 @@ def process_single_sample(file, path_input, path_output, num_threads, suffix1, s
 
 def run_fastp_qc(input_dir, output_dir, num_threads=16, suffix1="_1.fastq.gz",
                  batch_size=1, se=False, length_required=50, skip_integrity_checks=False,
-                 force=False):
+                 force=False, step_number=1):
     """
     Run FASTQ quality control using fastp.
     
@@ -273,7 +273,7 @@ def run_fastp_qc(input_dir, output_dir, num_threads=16, suffix1="_1.fastq.gz",
     fastp_version = _detect_fastp_version()
 
     log_info("=" * 60)
-    print_colorful_message(f"STEP 1: FASTQ Quality Control (fastp {fastp_version})", "cyan")
+    print_colorful_message(f"STEP {step_number}: FASTQ Quality Control (fastp {fastp_version})", "cyan")
     log_info("=" * 60)
     if _LOG_FILE_PATH:
         log_info(f"Step log file: {_LOG_FILE_PATH}")

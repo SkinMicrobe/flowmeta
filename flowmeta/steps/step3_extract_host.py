@@ -362,7 +362,7 @@ def extract_host_reads_from_bam(sample_id, bam_dir, host_dir, mode="mapped_anypa
 # Last Modified: 2025-11-15
 def run_extract_host(bam_dir, host_dir, mode="mapped_anypair",
                      samtools_threads=48, pigz_threads=48, drop_supp=False,
-                     force=False):
+                     force=False, step_number=5):
     """
     Extract host reads from BAM files for all samples.
     
@@ -386,7 +386,7 @@ def run_extract_host(bam_dir, host_dir, mode="mapped_anypair",
 
     log_info("=" * 60)
     print_colorful_message(
-        f"STEP 5: Host-read extraction (samtools {samtools_version}, pigz {pigz_version})",
+        f"STEP {step_number}: Host-read extraction (samtools {samtools_version}, pigz {pigz_version})",
         "cyan",
     )
     log_info("=" * 60)

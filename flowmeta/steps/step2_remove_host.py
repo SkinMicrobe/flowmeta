@@ -288,7 +288,7 @@ def process_one_sample_bowtie2(sample_id, fastp_dir, hr_dir, bam_dir, db_bowtie2
 
 def run_remove_host(fastp_dir, hr_dir, bam_dir, db_bowtie2, threads=48,
                     suffix1="_1.fastq.gz", suffix2="_2.fastq.gz",
-                    skip_integrity_checks=False, force=False):
+                    skip_integrity_checks=False, force=False, step_number=3):
     """
     Remove host reads using Bowtie2 for all samples.
     
@@ -314,7 +314,7 @@ def run_remove_host(fastp_dir, hr_dir, bam_dir, db_bowtie2, threads=48,
 
     log_info("=" * 60)
     print_colorful_message(
-        f"STEP 2: Remove Host Reads (bowtie2 {bowtie2_version}, samtools {samtools_version})",
+        f"STEP {step_number}: Remove Host Reads (bowtie2 {bowtie2_version}, samtools {samtools_version})",
         "cyan",
     )
     log_info("=" * 60)

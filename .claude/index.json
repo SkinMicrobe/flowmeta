@@ -1,0 +1,244 @@
+{
+  "project_name": "FlowMeta",
+  "description": "Integrated metagenomic workflow orchestration",
+  "version": "0.1.5",
+  "scan_timestamp": "2026-01-19T09:55:27+08:00",
+  "root_path": "/mnt/cephfs/s2z1/meta/autolab/flowmeta",
+  "repository": "https://github.com/SkinMicrobe/FlowMeta",
+  "author": "Dongqiang Zeng",
+  "email": "interlaken@smu.edu.cn",
+  "affiliation": "Southern Medical University",
+  "license": "MIT",
+  "modules": [
+    {
+      "name": "flowmeta",
+      "path": "flowmeta",
+      "description": "Core pipeline orchestration package",
+      "language": "Python",
+      "entry_points": [
+        "__main__.py",
+        "cli.py",
+        "flowmeta_base.py"
+      ],
+      "interfaces": [
+        {
+          "type": "CLI",
+          "command": "flowmeta_base",
+          "description": "Main command-line interface"
+        },
+        {
+          "type": "Python API",
+          "function": "flowmeta_base",
+          "module": "flowmeta.flowmeta_base",
+          "description": "Run the full 10-step pipeline"
+        }
+      ],
+      "test_directory": null,
+      "config_files": [
+        "pyproject.toml"
+      ],
+      "dependencies": {
+        "python": [
+          "numpy>=1.21",
+          "pandas>=1.5"
+        ],
+        "external": [
+          "fastp",
+          "bowtie2",
+          "samtools",
+          "kraken2",
+          "bracken",
+          "pigz",
+          "seqkit"
+        ]
+      },
+      "documentation": "flowmeta/CLAUDE.md"
+    },
+    {
+      "name": "steps",
+      "path": "flowmeta/steps",
+      "description": "Pipeline step implementations (10 steps)",
+      "language": "Python",
+      "entry_points": [
+        "__init__.py"
+      ],
+      "files": [
+        "step1_qc.py",
+        "step2_remove_host.py",
+        "step3_extract_host.py",
+        "step4_kraken_bracken.py",
+        "step5_remove_host_counts.py",
+        "step6_merge_results.py"
+      ],
+      "interfaces": [
+        {
+          "type": "Python API",
+          "functions": [
+            "run_fastp_qc",
+            "check_fastp_results",
+            "run_remove_host",
+            "check_host_remove_results",
+            "run_extract_host",
+            "run_kraken_bracken",
+            "check_kraken_results",
+            "run_remove_host_counts",
+            "run_merge_step"
+          ]
+        }
+      ],
+      "test_directory": null,
+      "dependencies": {
+        "python": [
+          "pandas (optional, for step 10)",
+          "scipy (optional, for Fisher's alpha)"
+        ]
+      },
+      "documentation": "flowmeta/steps/CLAUDE.md"
+    },
+    {
+      "name": "utils",
+      "path": "flowmeta/utils",
+      "description": "Utility functions for logging and file checking",
+      "language": "Python",
+      "entry_points": [
+        "__init__.py"
+      ],
+      "files": [
+        "logger.py",
+        "check_files.py"
+      ],
+      "interfaces": [
+        {
+          "type": "Python API",
+          "functions": [
+            "print_colorful_message",
+            "log_info",
+            "log_warning",
+            "log_error",
+            "log_success",
+            "check_fastq_integrity",
+            "check_paired_files",
+            "delete_sample_files"
+          ]
+        }
+      ],
+      "test_directory": null,
+      "dependencies": {
+        "external": [
+          "pigz (optional, for file integrity checks)"
+        ]
+      },
+      "documentation": "flowmeta/utils/CLAUDE.md"
+    },
+    {
+      "name": "helper",
+      "path": "flowmeta/helper",
+      "description": "Data processing and analysis helper scripts",
+      "language": "Python",
+      "entry_points": [
+        "__init__.py"
+      ],
+      "files": [
+        "alpha_diversity.py",
+        "beta_diversity.py",
+        "combine_bracken_outputs.py",
+        "combine_bracken_outputs2.py",
+        "combine_kreports.py",
+        "combine_mpa.py",
+        "extract_kraken_reads.py",
+        "kraken2otu.py",
+        "kreport2krona.py",
+        "kreport2mpa.py",
+        "make_kreport.py",
+        "make_ktaxonomy.py",
+        "multipleFieldSelection.py"
+      ],
+      "interfaces": [
+        {
+          "type": "CLI Scripts",
+          "description": "Independent scripts called as subprocess"
+        }
+      ],
+      "test_directory": null,
+      "dependencies": {
+        "python": [
+          "numpy",
+          "pandas",
+          "scipy (optional, for Fisher's alpha)"
+        ]
+      },
+      "documentation": "flowmeta/helper/CLAUDE.md"
+    }
+  ],
+  "statistics": {
+    "total_files": 45,
+    "python_files": 35,
+    "estimated_lines_of_code": 8000,
+    "test_files": 0,
+    "documentation_files": 4,
+    "config_files": 3
+  },
+  "coverage": {
+    "overall": 95,
+    "modules_covered": 4,
+    "modules_total": 4,
+    "gaps": [
+      {
+        "area": "Tests",
+        "description": "No automated tests found in the project",
+        "recommendation": "Add tests/ directory with unit and integration tests",
+        "priority": "high"
+      },
+      {
+        "area": "Documentation",
+        "description": "Step-specific documentation could be enhanced",
+        "recommendation": "Add detailed API documentation for each step function",
+        "priority": "medium"
+      }
+    ]
+  },
+  "ignored_patterns": [
+    "node_modules/**",
+    ".git/**",
+    ".github/**",
+    "dist/**",
+    "build/**",
+    ".next/**",
+    "__pycache__/**",
+    "*.lock",
+    "*.log",
+    "*.bin",
+    "*.pdf",
+    "*.png",
+    "*.jpg",
+    "*.jpeg",
+    "*.gif",
+    "*.mp4",
+    "*.zip",
+    "*.tar",
+    "*.gz",
+    ".venv/**",
+    ".eggs/**",
+    "*.egg-info/**",
+    ".pytest_cache/**",
+    ".ruff_cache/**",
+    ".mypy_cache/**",
+    "flowmeta.egg-info/**"
+  ],
+  "ignored_stats": {
+    "build_directory": "Build artifacts ignored (build/lib/flowmeta/)",
+    "cache_files": "Python cache files ignored (__pycache__/, *.pyc)",
+    "virtual_environment": "Virtual environment ignored (.venv/)",
+    "egg_info": "Package metadata ignored (flowmeta.egg-info/)"
+  },
+  "next_steps": [
+    "Add tests/ directory with unit tests for utils/ module",
+    "Add integration tests using small test dataset",
+    "Create API documentation for each step function",
+    "Consider adding CI/CD configuration (.github/workflows/)",
+    "Add type hints throughout the codebase (mypy support)"
+  ],
+  "truncated": false,
+  "scan_strategy": "phase_b_module_scan",
+  "scan_notes": "Full project scan completed. All core modules analyzed. No gaps detected requiring phase_c_deep_dive. Project is well-structured with clear separation of concerns."
+}

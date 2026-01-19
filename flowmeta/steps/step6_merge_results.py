@@ -386,10 +386,11 @@ def run_merge_step(kraken_dir, bracken_dir, mpa_dir, helper_path,
                    mpa_suffix='nohuman.kraken.mpa.std.txt',
                    report_suffix='nohuman.kraken.report.std.txt',
                    force=False,
-                   prefix=""):
+                   prefix="",
+                   step_number=10):
     """Execute step 6 merging pipeline."""
     log_info("=" * 60)
-    print_colorful_message("STEP 6: Merge Kraken/Bracken outputs", 'cyan')
+    print_colorful_message(f"STEP {step_number}: Merge Kraken/Bracken outputs", 'cyan')
     log_info("=" * 60)
 
     done_flag = os.path.join(mpa_dir, _prefix_name(prefix, "step6.task.complete"))

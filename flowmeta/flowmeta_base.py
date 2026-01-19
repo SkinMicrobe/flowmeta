@@ -329,6 +329,7 @@ def flowmeta_base(
                 length_required=fastp_length_required,
                 skip_integrity_checks=skip_integrity_checks,
                 force=force,
+                step_number=1,
             )
             if should_run_check(2):
                 valid, invalid = check_fastp_results(paths["qc"], suffix1=suffix1)
@@ -368,6 +369,7 @@ def flowmeta_base(
                 suffix1=suffix1, suffix2=suffix2,
                 skip_integrity_checks=skip_integrity_checks,
                 force=force,
+                step_number=3,
             )
             if should_run_check(4):
                 valid, invalid = check_host_remove_results(paths["hr"])
@@ -403,6 +405,7 @@ def flowmeta_base(
             samtools_threads=threads,
             pigz_threads=threads,
             force=force,
+            step_number=5,
         )
         summarize_step("Host reads", "Samtools fastq extraction", True)
     else:
@@ -435,6 +438,7 @@ def flowmeta_base(
                 se=se,
                 force=force,
                 run_bracken=enable_bracken_step7,
+                step_number=7,
             )
             if should_run_step(8):
                 valid, invalid = check_kraken_results(paths["kraken"])
@@ -466,6 +470,7 @@ def flowmeta_base(
             batch_size=batch_size,
             min_count=min_count,
             force=force,
+            step_number=9,
         )
         summarize_step("Kraken host cleanup", "Filter human taxa + rerun Bracken", True)
     else:
@@ -493,6 +498,7 @@ def flowmeta_base(
             report_suffix=".nohuman.kraken.report.std.txt",
             force=force,
             prefix=project_prefix,
+            step_number=10,
         )
         summarize_step("Merge", "Combine Kraken/Bracken tables", True)
     else:

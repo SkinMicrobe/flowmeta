@@ -556,7 +556,7 @@ def process_one_sample_remove_host(sample_id, in_dir, out_dir, db_kraken, helper
 # Affiliation: Southern Medical University
 # Last Modified: 2025-11-15
 def run_remove_host_counts(in_dir, out_dir, db_kraken, helper_path,
-                            batch_size=1, min_count=4, force=False):
+                            batch_size=1, min_count=4, force=False, step_number=9):
     """Batch remove host taxa from Kraken reports (embedded logic)."""
     os.makedirs(out_dir, exist_ok=True)
     _initialize_step_logger(out_dir)
@@ -565,7 +565,7 @@ def run_remove_host_counts(in_dir, out_dir, db_kraken, helper_path,
 
     log_info("=" * 60)
     print_colorful_message(
-        f"STEP 5: Remove host taxa from Kraken results (bracken {bracken_version})",
+        f"STEP {step_number}: Remove host taxa from Kraken results (bracken {bracken_version})",
         'cyan'
     )
     log_info("=" * 60)

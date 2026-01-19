@@ -504,7 +504,8 @@ def process_one_sample_kraken(sample_id, hr_dir, kraken_dir, bracken_dir, db_kra
 # Affiliation: Southern Medical University
 # Last Modified: 2025-11-15
 def run_kraken_bracken(hr_dir, kraken_dir, bracken_dir, db_kraken, helper_path,
-                       batch_size=1, num_threads=16, se=False, force=False, run_bracken=False):
+                       batch_size=1, num_threads=16, se=False, force=False, run_bracken=False,
+                       step_number=7):
     """
     Run Kraken2 and Bracken for all samples.
     
@@ -531,7 +532,7 @@ def run_kraken_bracken(hr_dir, kraken_dir, bracken_dir, db_kraken, helper_path,
 
     log_info("=" * 60)
     print_colorful_message(
-        f"STEP 4: Kraken2{' & Bracken' if run_bracken else ''} (kraken2 {kraken_version}, bracken {bracken_version})",
+        f"STEP {step_number}: Kraken2{' & Bracken' if run_bracken else ''} (kraken2 {kraken_version}, bracken {bracken_version})",
         "cyan",
     )
     log_info("=" * 60)
