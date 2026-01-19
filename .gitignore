@@ -71,3 +71,8 @@ flowmeta.egg-info/
 
 # 上传说明文档（如果不想版本控制）
 upload.md
+README.zh.md
+.vscode/
+.cloude/
+CLAUDE.md
+
