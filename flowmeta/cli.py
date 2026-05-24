@@ -12,7 +12,7 @@ from .flowmeta_base import flowmeta_base, DEFAULT_SUFFIX1, DEFAULT_SUFFIX2
 # Email: interlaken@smu.edu.cn
 # Affiliation: Southern Medical University
 def _version():
-    return "0.2.0"
+    return "0.2.1"
 
 
 def build_base_parser(prog=None, add_help=True):
@@ -92,6 +92,25 @@ def build_amplicon_parser(prog=None, add_help=True):
     return parser
 
 
+def _install_skill():
+    """Install the FlowMeta Claude Code skill to ~/.claude/skills/."""
+    import shutil
+
+    skill_src = Path(__file__).parent / "skill" / "SKILL.md"
+    if not skill_src.exists():
+        print(f"Error: skill source not found at {skill_src}", file=sys.stderr)
+        return 1
+
+    skill_dir = Path.home() / ".claude" / "skills" / "flowmeta"
+    skill_dir.mkdir(parents=True, exist_ok=True)
+    skill_dst = skill_dir / "SKILL.md"
+
+    shutil.copy2(skill_src, skill_dst)
+    print(f"FlowMeta skill installed to {skill_dst}")
+    print("You can now invoke it in Claude Code with: /flowmeta")
+    return 0
+
+
 # FlowMeta: Automated End-to-End Metagenomic Profiling Pipeline
 # Author: Dongqiang Zeng
 # Email: interlaken@smu.edu.cn
@@ -124,6 +143,13 @@ def build_parser(prog=None):
         parents=[build_amplicon_parser(prog="flowmeta amplicon", add_help=False)],
         help="Run amplicon 16S analysis pipeline (QIIME2)",
         description="Run the flowmeta amplicon 16S analysis pipeline",
+    )
+
+    # 'install-skill' subcommand
+    subparsers.add_parser(
+        "install-skill",
+        help="Install FlowMeta Claude Code skill (~/.claude/skills/flowmeta/)",
+        description="Install the FlowMeta skill for Claude Code so you can use /flowmeta",
     )
 
     return parser
@@ -209,7 +235,7 @@ def main(argv=None):
     # If no subcommand given, check if first arg is a known flag
     # If so, route to base parser for backward compat
     raw_argv = argv if argv is not None else sys.argv[1:]
-    if raw_argv and not raw_argv[0].startswith("-") and raw_argv[0] not in ("base", "amplicon"):
+    if raw_argv and not raw_argv[0].startswith("-") and raw_argv[0] not in ("base", "amplicon", "install-skill"):
         parser.print_help()
         return 1
 
@@ -223,6 +249,8 @@ def main(argv=None):
         return _run_base(args)
     elif args.command == "amplicon":
         return _run_amplicon(args)
+    elif args.command == "install-skill":
+        return _install_skill()
     else:
         parser.print_help()
         return 1

@@ -28,3 +28,4 @@ include = ["flowmeta*"]
 
 [tool.setuptools.package-data]
 "flowmeta.helper" = ["*.txt"]
+"flowmeta.skill" = ["*.md"]
