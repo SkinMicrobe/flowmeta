@@ -258,6 +258,22 @@ qiime feature-classifier fit-classifier-naive-bayes \
     --o-classifier silva138_classifier.qza
 ```
 
+## Claude Code Skill
+
+FlowMeta 内置 **Claude Code 技能**，支持通过自然语言运行两条分析流水线。安装包后执行：
+
+```bash
+flowmeta install-skill
+```
+
+该命令将技能复制到 `~/.claude/skills/flowmeta/`。然后在 Claude Code 中输入 `/flowmeta` 即可调用。示例：
+
+- "我有一批双端 FASTQ 数据在 /data/raw，帮我跑 shotgun 宏基因组分析"
+- "用 DADA2 分析 /data/16S 下的扩增子数据"
+- "DADA2 报错 Error matrix is NULL，怎么解决？"
+
+技能会引导 Claude 完成环境验证、命令构建、故障排除和结果解读。
+
 ## 打包发布
 
 ```bash

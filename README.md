@@ -261,6 +261,22 @@ qiime feature-classifier fit-classifier-naive-bayes \
     --o-classifier silva138_classifier.qza
 ```
 
+## Claude Code Skill
+
+FlowMeta ships with a **Claude Code skill** that lets you run both pipelines through natural language. After installing the package:
+
+```bash
+flowmeta install-skill
+```
+
+This copies the skill to `~/.claude/skills/flowmeta/`. Then in Claude Code, type `/flowmeta` to invoke it. Example prompts:
+
+- "I have paired-end FASTQ files in /data/raw, run shotgun metagenomics with Kraken2"
+- "Analyze my 16S amplicon data using DADA2, the FASTQ files are in /data/16S"
+- "My DADA2 run failed with Error matrix is NULL, what should I do?"
+
+The skill guides Claude through environment verification, command construction, troubleshooting, and result interpretation.
+
 ## Build & Publish
 
 ```bash
