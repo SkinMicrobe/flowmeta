@@ -19,7 +19,7 @@ Each processing phase writes checkpoint flags so you can resume or re-run indivi
 
 ## Graphical Abstract
 
-![Graphical Abstract](docs/flowmeta.png)
+![Graphical Abstract](docs/FlowMeta-workflow.png)
 
 ## Installation
 

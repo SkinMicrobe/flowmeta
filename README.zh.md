@@ -11,6 +11,10 @@ FlowMeta 将两大类微生物组分析流程封装为统一的 Python 命令行
 
 每个步骤写入检查点标记文件，支持断点续跑。
 
+## 流程图
+
+![FlowMeta 流程图](docs/FlowMeta-workflow.png)
+
 ## 亮点
 
 - 同时支持 shotgun 宏基因组和 16S 扩增子分析。
