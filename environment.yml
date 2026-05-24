@@ -1,11 +1,16 @@
 name: flowmeta
 channels:
+  - qiime2
   - conda-forge
   - bioconda
 dependencies:
-  - python=3.10
+  - python=3.9
+  # ---- Core Python ----
   - pandas
   - numpy
+  - pip
+
+  # ---- Shotgun metagenomics (flowmeta base) ----
   - fastp
   - bowtie2
   - samtools
@@ -13,7 +18,24 @@ dependencies:
   - bracken
   - pigz
   - seqkit
-  - pip
+  - scipy
+
+  # ---- 16S amplicon (flowmeta amplicon) ----
+  # QIIME2 core + plugins (all from qiime2 channel, version 2024.5.0)
+  - qiime2
+  - q2cli
+  - q2-types
+  - q2-quality-filter
+  - q2-dada2
+  - q2-feature-classifier
+  - q2-vsearch
+  - q2-taxa
+  - biom-format
+
+  # R dependencies for DADA2 (pulled in by q2-dada2)
+  # If DADA2 fails with "Error matrix is NULL", reinstall:
+  #   R -e 'BiocManager::install("GenomeInfoDbData", ask=FALSE, update=FALSE)'
+
   - pip:
       - build
       - wheel

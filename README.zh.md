@@ -1,58 +1,151 @@
-# FlowMeta：操作速查与使用指南 🌟
+# FlowMeta：宏基因组 & 扩增子分析一体化流水线
 
-> 仓库：<https://github.com/SkinMicrobe/FlowMeta>  
-> 项目：FlowMeta: Automated End-to-End Metagenomic Profiling Pipeline  
-> 作者：Dongqiang Zeng  
+> 仓库：<https://github.com/SkinMicrobe/FlowMeta>
+> 作者：Dongqiang Zeng
 > 邮箱：interlaken@smu.edu.cn
 
-## 1. 概览
+FlowMeta 将两大类微生物组分析流程封装为统一的 Python 命令行工具：
 
-FlowMeta 将原本分散的 10 个脚本整合为单一命令 `flowmeta_base`，覆盖 `fastp → Bowtie2 → Kraken2/Bracken → 去宿主 → 合并下游结果` 的全流程，适用于微生物组、环境样本或任意 shotgun 宏基因组研究。
+- **`flowmeta base`**（shotgun 宏基因组）：10 步流程，覆盖 fastp → Bowtie2 → Kraken2/Bracken → 宿主分类过滤 → OTU/MPA 矩阵合并。
+- **`flowmeta amplicon`**（16S 扩增子）：5 步流程，覆盖 QIIME2 导入 → 质控 → 去噪 (DADA2/VSEARCH) → 物种分类 → 导出。
 
-- 每步都会写入 `*.task.complete` 以支持断点续跑。
-- 可选的共享内存缓存可加速 Kraken2 大数据库。
-- `--project_prefix` 可为合并产物添加项目前缀（如 `SMOOTH-`）。
+每个步骤写入检查点标记文件，支持断点续跑。
 
-## 2. 环境与安装
+## 亮点
+
+- 同时支持 shotgun 宏基因组和 16S 扩增子分析。
+- 自动检测单端/双端测序数据，自动选择最优 `trunc_len`。
+- 支持 DADA2（ASV）和 VSEARCH（97% OTU）两种去噪方法。
+- 智能检查点（per-sample `.task.complete` / per-step `stepN.done`），支持增量运行。
+- 可选共享内存缓存加速 Kraken2。
+- 可配置项目前缀标识合并输出。
+- 详细的逐步骤日志。
+
+## 安装
+
+### 方式 A：使用 environment.yml（推荐）
 
 ```bash
-# 推荐使用 Conda 环境（Python ≥ 3.8）
 conda env create -f environment.yml
 conda activate flowmeta
-
-# 或直接从 PyPI 安装
 pip install flowmeta
 ```
 
-外部可执行文件需在 `PATH` 中：fastp、bowtie2、samtools、kraken2、bracken、pigz、seqkit。
-
-## 3. 典型调用示例
+### 方式 B：手动安装
 
 ```bash
-flowmeta_base \
+conda create -n flowmeta python=3.9 -y
+conda activate flowmeta
+
+# shotgun 宏基因组工具
+conda install -c bioconda fastp bowtie2 samtools kraken2 bracken -y
+conda install -c conda-forge scipy pandas pigz seqkit -y
+
+# 16S 扩增子工具 — QIIME2 + 全部插件
+# 注意：q2-dada2 会自动安装 R (4.3.x) 和 dada2 R 包
+conda install -c qiime2 -c conda-forge -c bioconda \
+    qiime2 q2cli q2-types q2-quality-filter q2-dada2 \
+    q2-feature-classifier q2-vsearch q2-taxa biom-format -y
+
+# 安装 flowmeta
+pip install flowmeta
+```
+
+### 安装后验证：DADA2 R 依赖
+
+DADA2 需要 R 包（`dada2`、`GenomeInfoDbData`），conda 安装时可能不完整。请验证：
+
+```bash
+R -e 'library(dada2); cat("dada2 OK\n")'
+```
+
+如果报错或运行时出现 "Error matrix is NULL"：
+
+```bash
+# 修复：从 Bioconductor 重新安装 GenomeInfoDbData
+R -e 'if (!requireNamespace("BiocManager", quietly=TRUE)) install.packages("BiocManager", repos="https://cloud.r-project.org"); BiocManager::install("GenomeInfoDbData", ask=FALSE, update=FALSE)'
+```
+
+### 验证安装
+
+```bash
+flowmeta -h
+```
+
+### 已验证的依赖版本
+
+| 组件 | 版本 |
+| --- | --- |
+| Python | 3.9.x |
+| R | 4.3.3 |
+| QIIME2 插件 (q2-*) | 2024.5.0 |
+| DADA2 (R) | 1.30.0 |
+| Rcpp / RcppParallel | 1.1.0 / 5.1.9 |
+| GenomeInfoDbData | 1.2.11 |
+
+## 快速开始
+
+### Shotgun 宏基因组 (`flowmeta base`)
+
+```bash
+# 子命令模式（推荐）
+flowmeta base \
     --input_dir /mnt/data/01-raw \
     --output_dir /mnt/data/flowmeta-out \
     --db_bowtie2 /mnt/db/GRCh38_noalt_as/GRCh38_noalt_as \
     --db_kraken /mnt/db/k2ppf \
     --threads 32 \
     --project_prefix SMOOTH-
+
+# 向后兼容模式
+flowmeta_base \
+    --input_dir /mnt/data/01-raw \
+    --output_dir /mnt/data/flowmeta-out \
+    --db_bowtie2 /mnt/db/GRCh38_noalt_as/GRCh38_noalt_as \
+    --db_kraken /mnt/db/k2ppf \
+    --threads 32
 ```
 
-### 输出目录结构
+### 16S 扩增子 (`flowmeta amplicon`)
 
-```
-01-raw/     原始 FASTQ（只读）
-02-qc/      fastp 报告与质控标记
-03-hr/      去宿主 FASTQ
-04-bam/     Bowtie2 BAM 及统计
-05-host/    可选的宿主 reads 导出
-06-ku/      第一轮 Kraken2 报告
-07-bracken/ Bracken 丰度表
-08-ku2/     去宿主后的二次分类输出
-09-mpa/     最终 OTU/MPA/汇总矩阵
+```bash
+# DADA2 去噪（自动检测单/双端，自动选择 trunc_len）
+flowmeta amplicon \
+    --input_dir /mnt/data/16S-raw \
+    --output_dir /mnt/data/16S-out \
+    --method dada2 \
+    --silva_db /mnt/db/silva16s/silva138_classifier.qza \
+    --threads 16
+
+# VSEARCH 去噪（97% OTU 聚类）
+flowmeta amplicon \
+    --input_dir /mnt/data/16S-raw \
+    --output_dir /mnt/data/16S-out \
+    --method vsearch \
+    --silva_db /mnt/db/silva16s/silva138_classifier.qza \
+    --threads 16
+
+# 手动指定 trunc_len（0 = 自动：单端 140，双端 250）
+flowmeta amplicon \
+    --input_dir /mnt/data/16S-raw \
+    --output_dir /mnt/data/16S-out \
+    --method dada2 \
+    --silva_db /mnt/db/silva16s/silva138_classifier.qza \
+    --threads 16 \
+    --trunc_len 200
+
+# 也可作为独立命令使用
+flowmeta_amplicon \
+    --input_dir /mnt/data/16S-raw \
+    --output_dir /mnt/data/16S-out \
+    --method dada2 \
+    --silva_db /mnt/db/silva16s/silva138_classifier.qza \
+    --threads 16
 ```
 
-## 4. 常用参数
+## 参数说明
+
+### `flowmeta base` — Shotgun 宏基因组
 
 | 参数 | 说明 |
 | --- | --- |
@@ -60,136 +153,126 @@ flowmeta_base \
 | `--output_dir` | 流程工作目录，自动创建 `02-qc` 至 `09-mpa`。 |
 | `--db_bowtie2` | Bowtie2 索引前缀。 |
 | `--db_kraken` | Kraken2 数据库目录，需含 `hash.k2d`、`opts.k2d`、`taxo.k2d`。 |
-| `--threads` | fastp / Bowtie2 / Kraken2 使用的线程数。 |
-| `--batch` | fastp/Kraken2 并行处理的样本批次大小。 |
-| `--min_count` | Bracken 在宿主 TaxID 过滤时的最小 read 阈值。 |
-| `--skip_integrity_checks` | 跳过所有 FASTQ 完整性检查（仅可信存储上使用）。 |
-| `--check_result` | 启用步骤 2/4 的完整性检查；若同时设置 `--skip_integrity_checks` 将被忽略。 |
-| `--enable_bracken_step7` | 在步骤 7 同时运行 Bracken（默认关闭，只运行 Kraken2）。 |
-| `--project_prefix` | 为合并输出添加前缀（如 `SMOOTH-`）。 |
+| `--threads` | 线程数（默认 32）。 |
+| `--batch` | fastp/Kraken2 并行样本批次大小（默认 2）。 |
+| `--min_count` | Bracken 宿主过滤最小 read 阈值（默认 4）。 |
+| `--skip_integrity_checks` | 跳过 FASTQ 完整性检查。 |
+| `--check_result` | 启用步骤 2/4 的完整性检查。 |
+| `--enable_bracken_step7` | 在步骤 7 同时运行 Bracken（默认仅 Kraken2）。 |
+| `--project_prefix` | 合并输出前缀（如 `SMOOTH-`）。 |
+| `--force` | 忽略检查点标记，强制重跑。 |
+| `--step` | 从第 N 步开始运行（1–10）。 |
+| `--step_only` | 仅执行指定步骤后退出。 |
 | `--skip_host_extract` | 跳过步骤 5 的宿主 reads 导出。 |
-| `--force` | 忽略对应目录的 `.task.complete`，强制重跑。 |
-| `--step` | 从第 N 步开始/继续运行（1–10）。不设则全流程。 |
-| `--step_only` | 搭配 `--step` 仅执行该单一步骤，完成后退出。 |
-| `--no_shm` / `--shm_path` | 控制是否将 Kraken2 数据库拷贝到共享内存。 |
-| `--dry_run` | 只打印解析后的配置并退出，不实际执行步骤。 |
-| `--print_config` | 以 JSON 打印最终配置，便于记录或与 `--dry_run` 搭配。 |
+| `--no_shm` / `--shm_path` | 控制 Kraken2 共享内存缓存。 |
+| `--se` | 按单端模式处理。 |
 
-更多参数与故障排查见 `docs/tutorial.html`。
+### `flowmeta amplicon` — 16S 扩增子
 
-## 5. 步骤说明与断点续跑
+| 参数 | 说明 |
+| --- | --- |
+| `--input_dir` | FASTQ 文件目录（自动检测单/双端）。 |
+| `--output_dir` | 输出目录，自动创建 `02-qc` 至 `06-export`。 |
+| `--method` | 去噪方法：`dada2` 或 `vsearch`（必填）。 |
+| `--silva_db` | SILVA 分类器 QZA 文件路径（必填）。 |
+| `--threads` | 线程数（默认 16）。 |
+| `--trunc_len` | DADA2 截断长度。`0` = 自动：单端 140，双端 250（默认 0）。 |
+| `--n_reads_learn` | DADA2 错误率训练所需 read 数（默认 1000000）。 |
+| `--force` | 忽略步骤完成标记，强制重跑。 |
 
-使用 `--step N` 可从指定步骤开始（默认 1，即全流程）。若加 `--step_only`，则只执行该步骤后退出。启动时会打印路径总览；每步进入前都会显示该步目的、可用样本数及 `--force` 状态。`--check_result` 开启时才执行步骤 2/4 的完整性检查，若使用 `--skip_integrity_checks` 则跳过所有检查。默认 Step 7 仅跑 Kraken2，如需同时跑 Bracken 请添加 `--enable_bracken_step7`。
+## 步骤说明
 
-| Step | 目的 | 进入时统计的样本/文件 |
-| --- | --- | --- |
-| 1 | fastp 质控与修剪 | `01-raw` 中匹配 `suffix1` 的 FASTQ（单双端均可） |
-| 2 | fastp 结果完整性检查（需 `--check_result`） | `02-qc` 下 `.task.complete` 或 `_fastp.json` |
-| 3 | Bowtie2 去宿主并生成 BAM/FASTQ | `02-qc` 中 `.task.complete` |
-| 4 | 去宿主 FASTQ 完整性检查（需 `--check_result`） | `03-hr` 中 `_host_remove_R1.fastq.gz` |
-| 5 | 可选：samtools 导出宿主 reads | `04-bam` 中 `.bam` |
-| 6 | 将 Kraken2 数据库拷贝到共享内存（未传 `--no_shm` 时） | N/A |
-| 7 | Kraken2/Bracken 分类 | `03-hr` 中 `_host_remove_R1.fastq.gz` |
-| 8 | Kraken 报告验证 | `06-ku` 中 `.kraken.report.std.txt` |
-| 9 | 去宿主 TaxID 再过滤并重跑 Bracken | `06-ku` 中 `.kraken.report.std.txt` |
-| 10 | 合并 OTU/MPA/Bracken 矩阵 | `08-ku2` 中 `.nohuman.kraken.mpa.std.txt` + `07-bracken` 中 `.bracken` |
+### Shotgun 宏基因组（10 步）
 
-`--force` 可与任意步骤组合，忽略已有 `.task.complete` 以强制重算。
+| Step | 目的 |
+| --- | --- |
+| 1 | fastp 质控与修剪 |
+| 2 | fastp 结果完整性检查（需 `--check_result`） |
+| 3 | Bowtie2 去宿主 |
+| 4 | 去宿主 FASTQ 完整性检查（需 `--check_result`） |
+| 5 | 可选：samtools 导出宿主 reads |
+| 6 | 将 Kraken2 数据库拷贝到共享内存 |
+| 7 | Kraken2/Bracken 分类 |
+| 8 | Kraken 报告验证 |
+| 9 | 去宿主 TaxID 再过滤并重跑 Bracken |
+| 10 | 合并 OTU/MPA/Bracken 矩阵 |
 
-## 6. 打包发布
+### 16S 扩增子
 
-```bash
-pip install build
-python -m build --wheel
-# 如需 sdist 以便在 PyPI 打包文档：
-python -m build --sdist
-ls dist/
+| Step | DADA2 | VSEARCH | 输出 |
+| --- | --- | --- | --- |
+| 1 | FASTQ 导入 QIIME2 | FASTQ 导入 QIIME2 | `02-qc/01-demux.qza` |
+| 2 | *(跳过 — DADA2 自带质控)* | 质量过滤 (q-score) | `03-trim/03-trimmed-seqs.qza` |
+| 3 | DADA2 denoise-paired/single | VSEARCH 去重 + 97% OTU | `04-denoise/06-table.qza`, `07-rep-seqs.qza` |
+| 4 | 物种分类 (sklearn) | 物种分类 (sklearn) | `05-taxonomy/taxonomy.qza` |
+| 5 | 导出 OTU 表 + 分类 TSV | 导出 OTU 表 + 分类 TSV | `06-export/otu_table.tsv`, `taxonomy.tsv` |
+
+> **注意（DADA2）：** 输入 FASTQ 必须包含真实的、有变化的质量分数。质量分数全为固定值的数据（如某些 SRA 下载的全部 Q=30）会导致 DADA2 错误率估计失败。VSEARCH 不受此限制。
+
+## 输出目录结构
+
+### Shotgun 宏基因组
+
+```
+02-qc/            # fastp 报告与质控标记
+03-hr/            # 去宿主 FASTQ
+04-bam/           # Bowtie2 BAM 及统计
+05-host/          # 可选的宿主 reads 导出
+06-ku/            # Kraken2 报告
+07-bracken/       # Bracken 丰度表
+08-ku2/           # 去宿主后的二次分类输出
+09-mpa/           # 最终 OTU/MPA/汇总矩阵
 ```
 
-## 7. 参考数据库
+### 16S 扩增子
 
-### Kraken2
+```
+02-qc/            # QIIME2 demux artifact + manifest
+03-trim/          # 质量过滤后序列
+04-denoise/       # Feature table + 代表性序列
+05-taxonomy/      # 物种分类结果
+06-export/        # otu_table.tsv + taxonomy.tsv
+```
+
+## 参考数据库
+
+### Kraken2（shotgun）
 - 官方预构建库：<https://benlangmead.github.io/aws-indexes/k2>
-- 解压后指向含 `hash.k2d`、`opts.k2d`、`taxo.k2d` 的目录，例如 `/mnt/db/k2ppf`。
-- 大型项目建议将 DB 放在 SSD 或 RAM（`--shm_path`）以提速。
+- 解压后指向含 `hash.k2d`、`opts.k2d`、`taxo.k2d` 的目录。
 
-### Bowtie2（人类 GRCh38 示例）
+### Bowtie2（shotgun 宿主参考）
 ```bash
 wget https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/000/001/405/GCA_000001405.28_GRCh38.p13/GCA_000001405.28_GRCh38.p13_genomic.fna.gz
 gunzip GCA_000001405.28_GRCh38.p13_genomic.fna.gz
 seqkit grep -rvp "alt|PATCH" GCA_000001405.28_GRCh38.p13_genomic.fna > GRCh38_noalt.fna
-mkdir -p /mnt/db/GRCh38_noalt_as
-bowtie2-build GRCh38_noalt.fna /mnt/db/GRCh38_noalt_as/GRCh38_noalt_as
-flowmeta_base ... --db_bowtie2 /mnt/db/GRCh38_noalt_as/GRCh38_noalt_as
+bowtie2-build GRCh38_noalt.fna GRCh38_noalt_as/GRCh38_noalt_as
 ```
 
-## 8. 文档链接
+### SILVA（扩增子物种分类）
+- 从 <https://www.arb-silva.de/> 下载 SILVA 参考序列和分类信息。
+- 训练与当前 sklearn 版本兼容的分类器：
+```bash
+qiime feature-classifier fit-classifier-naive-bayes \
+    --i-reference-reads silva-138-99-seqs.qza \
+    --i-reference-taxonomy silva-138-99-tax.qza \
+    --o-classifier silva138_classifier.qza
+```
+
+## 打包发布
+
+```bash
+pip install build
+python -m build --wheel
+ls dist/
+```
+
+## 文档
 
 - 英文主 README：[README.md](README.md)
 - HTML 教程：[docs/tutorial.html](docs/tutorial.html)
-- 快速校验脚本：`docs/quickstart.md`
 
-## 9. 联系方式
+## 联系方式
 
-问题或合作请联系 **Dongqiang Zeng**：<interlaken@smu.edu.cn>。官方仓库：<https://github.com/SkinMicrobe/FlowMeta>。
+**Dongqiang Zeng** · interlaken@smu.edu.cn
 
-Refer to `docs/tutorial.html` for the complete CLI description and troubleshooting guidance.
-
-## 5. Step 说明与断点续跑
-
-通过 `--step N` 可以从指定阶段开始（默认 `--step 1`，即全流程）。若再加 `--step_only`，则只执行该单一步骤，执行完即退出，不继续后续步骤。进入每个 Step 前，CLI 会打印“这一步要做什么？预计多少样本可用”，并说明当前 `--force` 状态，便于判断是否需要重新生成结果。启动时还会输出一次路径总览。开启 `--check_result` 时才会跑 Step 2/4 的完整性检查（默认关闭以节省时间）；若设置了 `--skip_integrity_checks`，则会跳过所有完整性检查。
-
-| Step | 目的 | 进入时统计的样本/文件 |
-| --- | --- | --- |
-| 1 | fastp 质控与修剪。 | `01-raw` 中符合 `suffix1` 的 FASTQ（单双端皆可）。 |
-| 2 | fastp 结果完整性验证（需 `--check_result`）。 | `02-qc` 下的 `.task.complete` 或 `_fastp.json`。 |
-| 3 | Bowtie2 去宿主并生成 BAM/FASTQ。 | `02-qc` 中的 `.task.complete`。 |
-| 4 | 去宿主 FASTQ 完整性检查（需 `--check_result`）。 | `03-hr` 中 `_host_remove_R1.fastq.gz`。 |
-| 5 | （可选）samtools 导出宿主 reads。 | `04-bam` 中 `.bam`。 |
-| 6 | 将 Kraken2 数据库拷贝到共享内存（若未 `--no_shm`）。 | N/A |
-| 7 | Kraken2/Bracken 分类。 | `03-hr` 中 `_host_remove_R1.fastq.gz`。 |
-| 8 | Kraken 报告验证。 | `06-ku` 中 `.kraken.report.std.txt`。 |
-| 9 | 二次去宿主并重跑 Bracken。 | `06-ku` 中 `.kraken.report.std.txt`。 |
-| 10 | 合并 OTU/MPA/Bracken 矩阵。 | `08-ku2` 中 `.nohuman.kraken.mpa.std.txt` + `07-bracken` 中 `.bracken`。 |
-
-`--force` 可与任意 Step 一起使用，以忽略相应目录中的 `.task.complete`。
-
-## 6. Build the package
-
-```bash
-pip install build
-python -m build --wheel
-ls dist/
-```
-
-Wheel artifacts install on any Python ≥ 3.8 interpreter. Run `python -m build --sdist` when preparing a PyPI release so that documentation is bundled with the source distribution.
-
-## 7. Reference databases
-
-### Kraken2
-
-- Download official libraries: <https://benlangmead.github.io/aws-indexes/k2>
-- Extract to a location such as `/mnt/db/k2ppf` and point `--db_kraken` to the directory containing `hash.k2d`, `opts.k2d`, and `taxo.k2d`.
-- SSD or RAM-disk staging delivers the best throughput for large projects.
-
-### Bowtie2 (human GRCh38 example)
-
-```bash
-wget https://ftp.ncbi.nlm.nih.gov/genomes/all/GCA/000/001/405/GCA_000001405.28_GRCh38.p13/GCA_000001405.28_GRCh38.p13_genomic.fna.gz
-gunzip GCA_000001405.28_GRCh38.p13_genomic.fna.gz
-seqkit grep -rvp "alt|PATCH" GCA_000001405.28_GRCh38.p13_genomic.fna > GRCh38_noalt.fna
-mkdir -p /mnt/db/GRCh38_noalt_as
-bowtie2-build GRCh38_noalt.fna /mnt/db/GRCh38_noalt_as/GRCh38_noalt_as
-flowmeta_base ... --db_bowtie2 /mnt/db/GRCh38_noalt_as/GRCh38_noalt_as
-```
-
-## 8. Documentation links
-
-- Primary README: [`README.md`](README.md)
-- Detailed HTML tutorial: [`docs/tutorial.html`](docs/tutorial.html)
-- Quick validation script: `docs/quickstart.md`
-
-## 9. Contact
-
-For support or collaboration, contact **Dongqiang Zeng** at <interlaken@smu.edu.cn>. The canonical repository is <https://github.com/SkinMicrobe/FlowMeta>.
-
+GitHub: <https://github.com/SkinMicrobe/FlowMeta>

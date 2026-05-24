@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "flowmeta"
-version = "0.1.6"
+version = "0.2.1"
 description = "Integrated metagenomic workflow orchestration"
 readme = {file = "README.md", content-type = "text/markdown"}
 authors = [{name = "Dongqiang Zeng", email = "interlaken@smu.edu.cn"}]
@@ -17,7 +17,8 @@ dependencies = [
 
 [project.scripts]
 flowmeta = "flowmeta.cli:main"
-flowmeta_base = "flowmeta.cli:main"
+flowmeta_base = "flowmeta.cli:main_base"
+flowmeta_amplicon = "flowmeta.cli:main_amplicon"
 
 [tool.setuptools]
 include-package-data = true

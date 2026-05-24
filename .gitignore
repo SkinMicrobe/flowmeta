@@ -76,3 +76,6 @@ README.zh.md
 .cloude/
 CLAUDE.md
 
+dist/
+prompt-gemini.md
+promt2cc.md
