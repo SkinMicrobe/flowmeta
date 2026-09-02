@@ -163,6 +163,7 @@ flowmeta_amplicon \
 | `--skip_integrity_checks` | 跳过 FASTQ 完整性检查。 |
 | `--check_result` | 启用步骤 2/4 的完整性检查。 |
 | `--enable_bracken_step7` | 在步骤 7 同时运行 Bracken（默认仅 Kraken2）。 |
+| `--kraken_confidence` | 向 kraken2 传递 `--confidence` 置信度阈值（0–1，如 `0.1` 可抑制低置信度的种级判定）；默认关闭（kraken2 内建 0）。修改后步骤 7 起的旧结果口径失效，需配 `--force` 重跑。 |
 | `--project_prefix` | 合并输出前缀（如 `SMOOTH-`）。 |
 | `--force` | 忽略检查点标记，强制重跑。 |
 | `--step` | 从第 N 步开始运行（1–10）。 |

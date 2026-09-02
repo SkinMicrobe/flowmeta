@@ -162,6 +162,7 @@ flowmeta_amplicon \
 | `--skip_integrity_checks` | Skip FASTQ integrity checks. |
 | `--check_result` | Enable integrity checks (Steps 2 and 4). |
 | `--enable_bracken_step7` | Run Bracken during Step 7 (default: Kraken2 only). |
+| `--kraken_confidence` | 0–1 threshold passed to kraken2 `--confidence` (e.g. `0.1` suppresses low-confidence species-level calls). Default: off (kraken2 built-in 0). Changing it invalidates existing Step 7+ outputs — rerun with `--force`. |
 | `--project_prefix` | Label prepended to merged outputs (e.g. `SMOOTH-`). |
 | `--force` | Recompute even if checkpoint markers exist. |
 | `--step` | Resume from step N (1–10). |
