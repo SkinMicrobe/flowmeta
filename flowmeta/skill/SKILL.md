@@ -99,6 +99,7 @@ flowmeta base \
 | `--check_result` | off | Enable integrity checks on steps 2 and 4 |
 | `--skip_host_extract` | off | Skip host FASTQ export (step 5) |
 | `--no_shm` | off | Disable Kraken2 RAM caching |
+| `--kraken_confidence` | off (kraken2 default 0) | Pass a 0-1 threshold to kraken2 (e.g. 0.1 to suppress low-confidence species calls). Changing it invalidates existing 06-ku/07-bracken results — rerun with `--force` from step 7 |
 
 **10-step workflow:**
 1. fastp QC and trimming → `02-qc/`

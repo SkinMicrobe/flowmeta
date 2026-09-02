@@ -279,10 +279,11 @@ def _log_subprocess_failure(sample_id, tool_name, result):
 # Affiliation: Southern Medical University
 # Last Modified: 2025-11-15
 def process_one_sample_kraken(sample_id, hr_dir, kraken_dir, bracken_dir, db_kraken,
-                               helper_path, num_threads=16, se=False, force=False, run_bracken=True):
+                               helper_path, num_threads=16, se=False, force=False, run_bracken=True,
+                               kraken_confidence=None):
     """
     Run Kraken2 and Bracken for one sample.
-    
+
     Args:
         sample_id (str): Sample ID
         hr_dir (str): Directory containing host-removed reads
@@ -292,6 +293,7 @@ def process_one_sample_kraken(sample_id, hr_dir, kraken_dir, bracken_dir, db_kra
         helper_path (str): Path to helper scripts
         num_threads (int): Number of threads
         se (bool): Single-end flag
+        kraken_confidence (float or None): kraken2 --confidence threshold (0-1); None = kraken2 default
     """
     task_complete = os.path.join(kraken_dir, f"{sample_id}.task.complete")
     kraken_report = os.path.join(kraken_dir, f"{sample_id}.kraken.report.txt")
@@ -344,7 +346,10 @@ def process_one_sample_kraken(sample_id, hr_dir, kraken_dir, bracken_dir, db_kra
             "--use-names",
             "--output", kraken_output
         ]
-        
+
+        if kraken_confidence is not None:
+            kraken_cmd.extend(["--confidence", f"{kraken_confidence:g}"])
+
         if se:
             kraken_cmd.append(fq)
         else:
@@ -505,7 +510,7 @@ def process_one_sample_kraken(sample_id, hr_dir, kraken_dir, bracken_dir, db_kra
 # Last Modified: 2025-11-15
 def run_kraken_bracken(hr_dir, kraken_dir, bracken_dir, db_kraken, helper_path,
                        batch_size=1, num_threads=16, se=False, force=False, run_bracken=False,
-                       step_number=7):
+                       kraken_confidence=None, step_number=7):
     """
     Run Kraken2 and Bracken for all samples.
     
@@ -574,6 +579,7 @@ def run_kraken_bracken(hr_dir, kraken_dir, bracken_dir, db_kraken, helper_path,
         log_info(f"Bracken output: {bracken_dir}")
     log_info(f"Database: {db_kraken}")
     log_info(f"Batch size: {batch_size}, Threads per sample: {num_threads}")
+    log_info(f"Kraken2 confidence: {kraken_confidence if kraken_confidence is not None else 'kraken2 default (0)'}")
     
     # Shuffle for better load balancing
     random.shuffle(sample_ids)
@@ -595,6 +601,7 @@ def run_kraken_bracken(hr_dir, kraken_dir, bracken_dir, db_kraken, helper_path,
                         se,
                         force,
                         run_bracken,
+                        kraken_confidence,
                     )
                     for sid in sample_ids
                 ],
@@ -612,6 +619,7 @@ def run_kraken_bracken(hr_dir, kraken_dir, bracken_dir, db_kraken, helper_path,
                 se,
                 force,
                 run_bracken,
+                kraken_confidence,
             )
     
     # Count successful outputs

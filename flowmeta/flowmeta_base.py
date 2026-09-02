@@ -160,6 +160,7 @@ def flowmeta_base(
     fastp_retries=3,
     host_retries=3,
     kraken_retries=3,
+    kraken_confidence=None,
     enable_bracken_step7=False,
     copy_db_to_shm=True,
     shm_path="/dev/shm/k2ppf",
@@ -438,6 +439,7 @@ def flowmeta_base(
                 se=se,
                 force=force,
                 run_bracken=enable_bracken_step7,
+                kraken_confidence=kraken_confidence,
                 step_number=7,
             )
             if should_run_step(8):

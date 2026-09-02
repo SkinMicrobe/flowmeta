@@ -12,7 +12,7 @@ from .flowmeta_base import flowmeta_base, DEFAULT_SUFFIX1, DEFAULT_SUFFIX2
 # Email: interlaken@smu.edu.cn
 # Affiliation: Southern Medical University
 def _version():
-    return "0.2.1"
+    return "0.2.2"
 
 
 def build_base_parser(prog=None, add_help=True):
@@ -45,6 +45,7 @@ def build_base_parser(prog=None, add_help=True):
     parser.add_argument("--fastp_retries", type=int, default=3, help="Retries when fastp or integrity check fails")
     parser.add_argument("--host_retries", type=int, default=3, help="Retries when Bowtie2 host removal fails")
     parser.add_argument("--kraken_retries", type=int, default=3, help="Retries when Kraken2/Bracken fails")
+    parser.add_argument("--kraken_confidence", type=float, default=None, help="kraken2 --confidence score threshold (0-1); None = kraken2 built-in default (0)")
     parser.add_argument("--enable_bracken_step7", action="store_true", help="Enable Bracken during step 7; default runs Kraken2 only in step 7")
     parser.add_argument("--fastp_length_required", type=int, default=50, help="fastp --length_required (minimum read length)")
     parser.add_argument("--min_count", type=int, default=4, help="Bracken minimum read count for host taxid filtering")
@@ -169,6 +170,7 @@ def _run_base(args):
         "fastp_retries": args.fastp_retries,
         "host_retries": args.host_retries,
         "kraken_retries": args.kraken_retries,
+        "kraken_confidence": args.kraken_confidence,
         "enable_bracken_step7": args.enable_bracken_step7,
         "copy_db_to_shm": not args.no_shm,
         "shm_path": args.shm_path,
