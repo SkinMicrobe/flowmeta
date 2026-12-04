@@ -159,11 +159,12 @@ flowmeta_amplicon \
 | `--db_kraken` | Kraken2 数据库目录，需含 `hash.k2d`、`opts.k2d`、`taxo.k2d`。 |
 | `--threads` | 线程数（默认 32）。 |
 | `--batch` | fastp/Kraken2 并行样本批次大小（默认 2）。 |
-| `--min_count` | Bracken 宿主过滤最小 read 阈值（默认 4）。 |
+| `--bracken_read_len` | Bracken 读长参数 `-r`（默认 150，须与库内 `database<N>mers.kmer_distrib` 匹配）。 |
+| `--min_count` | Bracken 最小 read 阈值 `-t`（默认 10）。 |
 | `--skip_integrity_checks` | 跳过 FASTQ 完整性检查。 |
 | `--check_result` | 启用步骤 2/4 的完整性检查。 |
 | `--enable_bracken_step7` | 在步骤 7 同时运行 Bracken（默认仅 Kraken2）。 |
-| `--kraken_confidence` | 向 kraken2 传递 `--confidence` 置信度阈值（0–1，如 `0.1` 可抑制低置信度的种级判定）；默认关闭（kraken2 内建 0）。修改后步骤 7 起的旧结果口径失效，需配 `--force` 重跑。 |
+| `--kraken_confidence` | 向 kraken2 传递 `--confidence` 置信度阈值（0–1，默认 `0.2`；传 `0` 关闭）。修改后步骤 7 起的旧结果口径失效，需配 `--force` 重跑。 |
 | `--project_prefix` | 合并输出前缀（如 `SMOOTH-`）。 |
 | `--force` | 忽略检查点标记，强制重跑。 |
 | `--step` | 从第 N 步开始运行（1–10）。 |

@@ -158,11 +158,12 @@ flowmeta_amplicon \
 | `--db_kraken` | Kraken2 database directory (must include `hash.k2d`, `opts.k2d`, `taxo.k2d`). |
 | `--threads` | Worker threads per sample (default 32). |
 | `--batch` | Samples processed in parallel for fastp/Kraken (default 2). |
-| `--min_count` | Bracken minimum count during host-taxid filtering (default 4). |
+| `--bracken_read_len` | Bracken read length `-r` (default 150; must match `database<N>mers.kmer_distrib` in Kraken2 DB). |
+| `--min_count` | Bracken minimum read threshold `-t` (default 10). |
 | `--skip_integrity_checks` | Skip FASTQ integrity checks. |
 | `--check_result` | Enable integrity checks (Steps 2 and 4). |
 | `--enable_bracken_step7` | Run Bracken during Step 7 (default: Kraken2 only). |
-| `--kraken_confidence` | 0–1 threshold passed to kraken2 `--confidence` (e.g. `0.1` suppresses low-confidence species-level calls). Default: off (kraken2 built-in 0). Changing it invalidates existing Step 7+ outputs — rerun with `--force`. |
+| `--kraken_confidence` | 0–1 threshold passed to kraken2 `--confidence` (default `0.2`; pass `0` to disable). Changing it invalidates existing Step 7+ outputs — rerun with `--force`. |
 | `--project_prefix` | Label prepended to merged outputs (e.g. `SMOOTH-`). |
 | `--force` | Recompute even if checkpoint markers exist. |
 | `--step` | Resume from step N (1–10). |

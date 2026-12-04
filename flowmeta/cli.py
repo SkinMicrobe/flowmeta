@@ -12,7 +12,7 @@ from .flowmeta_base import flowmeta_base, DEFAULT_SUFFIX1, DEFAULT_SUFFIX2
 # Email: interlaken@smu.edu.cn
 # Affiliation: Southern Medical University
 def _version():
-    return "0.2.2"
+    return "0.3.0"
 
 
 def build_base_parser(prog=None, add_help=True):
@@ -45,10 +45,11 @@ def build_base_parser(prog=None, add_help=True):
     parser.add_argument("--fastp_retries", type=int, default=3, help="Retries when fastp or integrity check fails")
     parser.add_argument("--host_retries", type=int, default=3, help="Retries when Bowtie2 host removal fails")
     parser.add_argument("--kraken_retries", type=int, default=3, help="Retries when Kraken2/Bracken fails")
-    parser.add_argument("--kraken_confidence", type=float, default=None, help="kraken2 --confidence score threshold (0-1); None = kraken2 built-in default (0)")
+    parser.add_argument("--kraken_confidence", type=float, default=0.2, help="kraken2 --confidence score threshold (0-1); default 0.2 (pass 0 to disable)")
     parser.add_argument("--enable_bracken_step7", action="store_true", help="Enable Bracken during step 7; default runs Kraken2 only in step 7")
     parser.add_argument("--fastp_length_required", type=int, default=50, help="fastp --length_required (minimum read length)")
-    parser.add_argument("--min_count", type=int, default=4, help="Bracken minimum read count for host taxid filtering")
+    parser.add_argument("--bracken_read_len", type=int, default=150, help="Bracken read length (-r); must match database<N>mers.kmer_distrib in Kraken2 DB")
+    parser.add_argument("--min_count", type=int, default=10, help="Bracken minimum read threshold (-t) for abundance re-estimation")
     parser.add_argument("--suffix1", default=DEFAULT_SUFFIX1, help="Read1 FASTQ suffix for pairing")
     parser.add_argument("--suffix2", default=DEFAULT_SUFFIX2, help="Read2 FASTQ suffix for pairing")
     parser.add_argument("--skip_host_extract", action="store_true", help="Skip samtools host-read export (step 5)")
@@ -56,7 +57,7 @@ def build_base_parser(prog=None, add_help=True):
     parser.add_argument("--force", action="store_true", help="Ignore .task.complete markers and rerun steps")
     parser.add_argument("--project_prefix", default="", help="Prefix merged outputs in step 10 to label projects")
     parser.add_argument("--no_shm", action="store_true", help="Do not copy Kraken2 DB to shared memory (step 6)")
-    parser.add_argument("--shm_path", default="/dev/shm/k2ppf", help="Shared-memory path for Kraken2 DB cache; ignored with --no_shm")
+    parser.add_argument("--shm_path", default=None, help="Shared-memory path for Kraken2 DB cache (default: /dev/shm/<db_name>); ignored with --no_shm")
     parser.add_argument("--check_result", action="store_true", help="Enable integrity checks for steps 2/4; disabled if --skip_integrity_checks is set")
     parser.add_argument("--dry_run", action="store_true", help="Print resolved config and exit without running steps")
     parser.add_argument("--print_config", action="store_true", help="Print parsed configuration as JSON for record/repro")
@@ -174,6 +175,7 @@ def _run_base(args):
         "enable_bracken_step7": args.enable_bracken_step7,
         "copy_db_to_shm": not args.no_shm,
         "shm_path": args.shm_path,
+        "bracken_read_len": args.bracken_read_len,
         "min_count": args.min_count,
         "suffix1": args.suffix1,
         "suffix2": args.suffix2,

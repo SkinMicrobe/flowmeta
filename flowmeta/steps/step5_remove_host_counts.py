@@ -468,7 +468,7 @@ def _standardize_report(in_report: str, out_report: str, host_taxids: set) -> bo
 
 
 def process_one_sample_remove_host(sample_id, in_dir, out_dir, db_kraken, helper_path,
-                                   min_count=4, host_taxids=None, force=False):
+                                   min_count=10, host_taxids=None, force=False, bracken_read_len=150):
     """Remove host taxa, regenerate MPA, rerun Bracken, and compute diversity."""
     if host_taxids is None:
         host_taxids = {
@@ -516,7 +516,7 @@ def process_one_sample_remove_host(sample_id, in_dir, out_dir, db_kraken, helper
                 'bracken', '-d', db_kraken,
                 '-i', nohum_rpt,
                 '-o', bracken_output,
-                '-r', '100',
+                '-r', str(bracken_read_len),
                 '-l', level,
                 '-t', str(min_count)
             ]
@@ -556,7 +556,7 @@ def process_one_sample_remove_host(sample_id, in_dir, out_dir, db_kraken, helper
 # Affiliation: Southern Medical University
 # Last Modified: 2025-11-15
 def run_remove_host_counts(in_dir, out_dir, db_kraken, helper_path,
-                            batch_size=1, min_count=4, force=False, step_number=9):
+                            batch_size=1, min_count=10, force=False, step_number=9, bracken_read_len=150):
     """Batch remove host taxa from Kraken reports (embedded logic)."""
     os.makedirs(out_dir, exist_ok=True)
     _initialize_step_logger(out_dir)
@@ -594,7 +594,7 @@ def run_remove_host_counts(in_dir, out_dir, db_kraken, helper_path,
             return original_total
         sample_ids = pending
 
-    log_info(f"Samples to process: {len(sample_ids)} | batch_size={batch_size}")
+    log_info(f"Samples to process: {len(sample_ids)} | batch_size={batch_size} | bracken -r {bracken_read_len} -t {min_count}")
 
     if not sample_ids:
         log_warning("No samples require processing (force disabled)")
@@ -604,13 +604,13 @@ def run_remove_host_counts(in_dir, out_dir, db_kraken, helper_path,
         with Pool(processes=batch_size) as pool:
             pool.starmap(
                 process_one_sample_remove_host,
-                [(sid, in_dir, out_dir, db_kraken, helper_path, min_count, None, force)
+                [(sid, in_dir, out_dir, db_kraken, helper_path, min_count, None, force, bracken_read_len)
                  for sid in sample_ids]
             )
     else:
         for sid in sample_ids:
             process_one_sample_remove_host(
-                sid, in_dir, out_dir, db_kraken, helper_path, min_count, None, force
+                sid, in_dir, out_dir, db_kraken, helper_path, min_count, None, force, bracken_read_len
             )
 
     success = sum(1 for sid in sample_ids if os.path.exists(

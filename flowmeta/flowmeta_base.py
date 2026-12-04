@@ -73,7 +73,7 @@ def verify_fastq_naming(input_dir, suffix1, suffix2):
 # Email: interlaken@smu.edu.cn
 # Affiliation: Southern Medical University
 # Last Modified: 2025-11-15
-def load_kraken_db_to_shm(db_path, shm_path="/dev/shm/k2ppf"):
+def load_kraken_db_to_shm(db_path, shm_path="/dev/shm/k2pf2026"):
     """Copy the Kraken2 database into shared memory if not present."""
     required = ["hash.k2d", "opts.k2d", "taxo.k2d"]
     db_files = [os.path.join(db_path, f) for f in required]
@@ -87,7 +87,7 @@ def load_kraken_db_to_shm(db_path, shm_path="/dev/shm/k2ppf"):
     log_info(f"Copying Kraken2 DB to {shm_path} for faster access")
     if os.path.exists(shm_path):
         shutil.rmtree(shm_path)
-    shutil.copytree(db_path, shm_path)
+    shutil.copytree(db_path, shm_path, ignore=shutil.ignore_patterns("*.tar.gz", ".*"))
 
     vmtouch = shutil.which("vmtouch")
     if vmtouch:
@@ -106,7 +106,7 @@ def load_kraken_db_to_shm(db_path, shm_path="/dev/shm/k2ppf"):
 # Email: interlaken@smu.edu.cn
 # Affiliation: Southern Medical University
 # Last Modified: 2025-11-15
-def cleanup_kraken_db(shm_path="/dev/shm/k2ppf"):
+def cleanup_kraken_db(shm_path="/dev/shm/k2pf2026"):
     if os.path.exists(shm_path):
         log_info(f"Removing shared-memory DB at {shm_path}")
         shutil.rmtree(shm_path, ignore_errors=True)
@@ -160,11 +160,12 @@ def flowmeta_base(
     fastp_retries=3,
     host_retries=3,
     kraken_retries=3,
-    kraken_confidence=None,
+    kraken_confidence=0.2,
     enable_bracken_step7=False,
     copy_db_to_shm=True,
-    shm_path="/dev/shm/k2ppf",
-    min_count=4,
+    shm_path=None,
+    bracken_read_len=150,
+    min_count=10,
     suffix1=DEFAULT_SUFFIX1,
     suffix2=DEFAULT_SUFFIX2,
     skip_host_extract=False,
@@ -232,6 +233,22 @@ def flowmeta_base(
         "mpa": ensure_dir(os.path.join(output_dir, "09-mpa")),
     }
 
+    if not shm_path:
+        shm_path = os.path.join("/dev/shm", Path(db_kraken).resolve().name)
+    if kraken_confidence is not None and not (0.0 <= kraken_confidence <= 1.0):
+        raise FlowMetaError(f"--kraken_confidence must be between 0 and 1, got {kraken_confidence}")
+    if bracken_read_len <= 0:
+        raise FlowMetaError(f"--bracken_read_len must be a positive integer, got {bracken_read_len}")
+    if min_count < 0:
+        raise FlowMetaError(f"--min_count must be >= 0, got {min_count}")
+    if should_run_step(7) or should_run_step(9):
+        kmer_file = os.path.join(db_kraken, f"database{bracken_read_len}mers.kmer_distrib")
+        if not os.path.isfile(kmer_file):
+            avail = sorted(p.name for p in Path(db_kraken).glob("database*mers.kmer_distrib"))
+            raise FlowMetaError(
+                f"Bracken kmer_distrib not found for --bracken_read_len={bracken_read_len}: {kmer_file} "
+                f"(available: {', '.join(avail) or 'none'})"
+            )
     log_path_overview(paths, shm_path)
 
     def count_files(directory, pattern):
@@ -440,6 +457,8 @@ def flowmeta_base(
                 force=force,
                 run_bracken=enable_bracken_step7,
                 kraken_confidence=kraken_confidence,
+                bracken_read_len=bracken_read_len,
+                min_count=min_count,
                 step_number=7,
             )
             if should_run_step(8):
@@ -471,6 +490,7 @@ def flowmeta_base(
             helper_path=helper_itm,
             batch_size=batch_size,
             min_count=min_count,
+            bracken_read_len=bracken_read_len,
             force=force,
             step_number=9,
         )
