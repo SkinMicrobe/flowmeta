@@ -1,14 +1,46 @@
-"""Step 6: Merge Kraken/Bracken results and create OTU/MPA matrices."""
+"""Step 10: Merge the host-filtered Kraken2/Bracken results of one run into per-rank matrices.
 
-import glob
+Input  (07-taxnh): {sid}.nohuman.kraken.report.std.txt, {sid}.nohuman.kraken.mpa.std.txt,
+                   {sid}.{g,s}.bracken, {sid}.diversity.{g,s}.txt
+Output (08-merge): kraken_count_{genus,species}.txt  Kraken2 clade read counts (taxon + descendants), not re-estimated
+                   kraken_count_lineage.txt            all-rank lineage table (the per-sample MPA reports merged)
+                   bracken_{count,fraction}_{genus,species}.txt
+                   diversity_{genus,species}.txt
+                   step10.task.complete
+Tables are `name`, `taxonomy_id`, then one column per sample (sorted by sample id).
+"""
+
 import os
 import shutil
-import subprocess
-import tempfile
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import pandas as pd
 from ..utils import log_info, log_success, log_warning, print_colorful_message
+
+# rank code in the Kraken2 report / Bracken file suffix -> level name
+LEVELS = {"g": "genus", "s": "species"}
+
+MERGE_OUTPUT_NAMES = [
+    "kraken_count_genus.txt",
+    "kraken_count_species.txt",
+    "kraken_count_lineage.txt",
+    "bracken_count_genus.txt",
+    "bracken_count_species.txt",
+    "bracken_fraction_genus.txt",
+    "bracken_fraction_species.txt",
+    "diversity_genus.txt",
+    "diversity_species.txt",
+    "step10.task.complete",
+]
+
+# written by flowmeta < 0.5.0; removed when a run directory is merged again
+LEGACY_MERGE_NAMES = [
+    "1-combine_mpa_std.txt",
+    "2-combined_bracken_results_genus.txt",
+    "2-combined_bracken_results_species.txt",
+    "count_separated",
+    "step6.task.complete",
+]
 
 
 # FlowMeta: Automated End-to-End Metagenomic Profiling Pipeline
@@ -29,83 +61,77 @@ def _prefix_name(prefix: str, name: str) -> str:
     return f"{prefix}{name}" if prefix else name
 
 
-# FlowMeta: Automated End-to-End Metagenomic Profiling Pipeline
-# Author: Dongqiang Zeng
-# Email: interlaken@smu.edu.cn
-# Affiliation: Southern Medical University
-# Last Modified: 2025-11-15
-def _run_quietly(command, description):
-    """Run helper scripts quietly but keep diagnostics on failure."""
-    try:
-        subprocess.run(command, check=True, capture_output=True, text=True)
-    except subprocess.CalledProcessError as exc:
-        log_warning(f"{description} failed with exit code {exc.returncode}")
-        if exc.stdout:
-            log_warning(f"{description} stdout:\n{exc.stdout.strip()}")
-        if exc.stderr:
-            log_warning(f"{description} stderr:\n{exc.stderr.strip()}")
-        raise
+def _sample_files(directory: str, suffix: str) -> List[Tuple[str, str]]:
+    """Return [(sample_id, path)] sorted by sample id; the suffix is removed as a whole, not by character set."""
+    return sorted(
+        (name[: -len(suffix)], os.path.join(directory, name))
+        for name in os.listdir(directory)
+        if name.endswith(suffix)
+    )
 
 
-# FlowMeta: Automated End-to-End Metagenomic Profiling Pipeline
-# Author: Dongqiang Zeng
-# Email: interlaken@smu.edu.cn
-# Affiliation: Southern Medical University
-# Last Modified: 2025-11-15
-def combine_bracken_level(level_files: List[str], level_name: str, output: str) -> None:
-    if not level_files:
-        return
-    sample_names = [os.path.basename(f).replace(f".{level_name[0]}.bracken", "") for f in level_files]
-    total_reads: Dict[str, int] = {s: 0 for s in sample_names}
-    sample_counts: Dict[str, Dict[str, Dict[str, int]]] = {}
+def _write_matrix(path: str, rows, samples, cell) -> None:
+    """Write `name, taxonomy_id, <sample columns>`; `cell(per_sample_counts, sample)` formats one value."""
+    with open(path, "w") as fout:
+        fout.write("name\ttaxonomy_id\t" + "\t".join(samples) + "\n")
+        for (name, taxid), per_sample in sorted(rows):
+            fout.write(f"{name}\t{taxid}\t" + "\t".join(cell(per_sample, s) for s in samples) + "\n")
 
-    for sample, path in zip(sample_names, level_files):
+
+def combine_kraken_counts(reports: List[Tuple[str, str]], out_dir: str, prefix: str = "") -> List[str]:
+    """Per-rank clade read counts from the host-filtered Kraken2 reports."""
+    samples = [sid for sid, _ in reports]
+    counts: Dict[Tuple[str, str], Dict[str, int]] = {}  # (name, taxonomy_id) -> {sample: clade reads}
+    ranks: Dict[Tuple[str, str], str] = {}
+    for sid, path in reports:
+        if os.path.getsize(path) == 0:
+            log_warning(f"Skipped empty Kraken report {os.path.basename(path)}")
+            continue
         with open(path, "r") as fin:
-            header = True
             for line in fin:
-                if header:
-                    header = False
+                parts = line.rstrip("\n").split("\t")
+                if len(parts) < 6 or parts[3].lower() not in LEVELS:
                     continue
-                parts = line.strip().split("\t")
+                key = (parts[5].strip(), parts[4])
+                counts.setdefault(key, {})[sid] = int(parts[1])
+                ranks[key] = parts[3].lower()
+
+    outputs: List[str] = []
+    for code, level in LEVELS.items():
+        out = os.path.join(out_dir, _prefix_name(prefix, f"kraken_count_{level}.txt"))
+        _write_matrix(out, [item for item in counts.items() if ranks[item[0]] == code], samples,
+                      lambda per_sample, s: str(per_sample.get(s, 0)))
+        outputs.append(out)
+    return outputs
+
+
+def combine_bracken_level(tables: List[Tuple[str, str]], level: str, out_dir: str, prefix: str = "") -> List[str]:
+    """Write the count and fraction tables of one Bracken level; fractions are renormalised to 1 per sample."""
+    samples = [sid for sid, _ in tables]
+    counts: Dict[Tuple[str, str], Dict[str, int]] = {}  # (name, taxonomy_id) -> {sample: new_est_reads}
+    totals = {sid: 0 for sid in samples}
+    for sid, path in tables:
+        with open(path, "r") as fin:
+            next(fin, None)
+            for line in fin:
+                parts = line.rstrip("\n").split("\t")
                 if len(parts) < 7:
                     continue
-                name, taxid, taxlvl, _, _, estreads, _ = parts
                 try:
-                    est = int(float(estreads))
+                    est = int(float(parts[5]))
                 except ValueError:
                     est = 0
-                total_reads[sample] += est
-                if name not in sample_counts:
-                    sample_counts[name] = {taxid: {}}
-                if taxid not in sample_counts[name]:
-                    sample_counts[name][taxid] = {}
-                sample_counts[name][taxid][sample] = est
+                counts.setdefault((parts[0], parts[1]), {})[sid] = est
+                totals[sid] += est
 
-    with open(output, "w") as fout:
-        fout.write("name\ttaxonomy_id\ttaxonomy_lvl")
-        for s in sample_names:
-            fout.write(f"\t{s}_num\t{s}_frac")
-        fout.write("\n")
-
-        for name in sample_counts:
-            taxid = list(sample_counts[name].keys())[0]
-            fout.write(f"{name}\t{taxid}\t{level_name}")
-            for s in sample_names:
-                num = sample_counts[name][taxid].get(s, 0)
-                frac_val = num / total_reads[s] if total_reads[s] else 0.0
-                fout.write(f"\t{num}\t{frac_val:.5f}")
-            fout.write("\n")
-
-
-def combine_all_bracken(work_dir: str, out_dir: str, prefix: str = "") -> List[str]:
     outputs: List[str] = []
-    level_map = {"g": "genus", "s": "species"}
-    for suf, lname in level_map.items():
-        files = sorted(glob.glob(os.path.join(work_dir, f"*.{suf}.bracken")))
-        if not files:
-            continue
-        out = os.path.join(out_dir, _prefix_name(prefix, f"2-combined_bracken_results_{lname}.txt"))
-        combine_bracken_level(files, lname, out)
+    for kind in ("count", "fraction"):
+        out = os.path.join(out_dir, _prefix_name(prefix, f"bracken_{kind}_{level}.txt"))
+        if kind == "count":
+            cell = lambda per_sample, s: str(per_sample.get(s, 0))
+        else:
+            cell = lambda per_sample, s: f"{per_sample.get(s, 0) / totals[s]:.5f}" if totals[s] else "0.00000"
+        _write_matrix(out, counts.items(), samples, cell)
         outputs.append(out)
     return outputs
 
@@ -200,19 +226,19 @@ def _process_diversity_level(file_list: List[str], in_dir: str, level_name: str)
     return df[cols]
 
 
-def combine_diversity(in_dir: str, out_dir: str, project: str) -> List[str]:
+def combine_diversity(in_dir: str, out_dir: str, prefix: str = "") -> List[str]:
     files = sorted(os.listdir(in_dir))
     outputs: List[str] = []
     g_files = [f for f in files if f.endswith(".diversity.g.txt")]
     s_files = [f for f in files if f.endswith(".diversity.s.txt")]
     if g_files:
         df = _process_diversity_level(g_files, in_dir, "g")
-        out = os.path.join(out_dir, f"01-{project}-diversity.genus.txt")
+        out = os.path.join(out_dir, _prefix_name(prefix, "diversity_genus.txt"))
         df.to_csv(out, sep="\t", index=False, na_rep="NA")
         outputs.append(out)
     if s_files:
         df = _process_diversity_level(s_files, in_dir, "s")
-        out = os.path.join(out_dir, f"02-{project}-diversity.species.txt")
+        out = os.path.join(out_dir, _prefix_name(prefix, "diversity_species.txt"))
         df.to_csv(out, sep="\t", index=False, na_rep="NA")
         outputs.append(out)
     return outputs
@@ -223,154 +249,74 @@ def combine_diversity(in_dir: str, out_dir: str, project: str) -> List[str]:
 # Email: interlaken@smu.edu.cn
 # Affiliation: Southern Medical University
 # Last Modified: 2025-11-15
-def combine_mpa_tables(work_dir: str, suffix: str, output: str) -> Optional[str]:
-    mpa_files = [
-        os.path.join(work_dir, f)
-        for f in os.listdir(work_dir)
-        if f.endswith(suffix) and os.path.getsize(os.path.join(work_dir, f)) > 0
-    ]
-    if not mpa_files:
+def combine_mpa_tables(mpa_files: List[Tuple[str, str]], output: str) -> Optional[str]:
+    """Merge the per-sample MPA lineage reports; values stay clade read counts and are written as integers."""
+    frames = []
+    for sid, path in mpa_files:
+        if os.path.getsize(path) == 0:
+            continue
+        df = pd.read_csv(path, sep="\t", header=None, names=["taxonomy", sid])
+        frames.append(df.set_index("taxonomy"))
+    if not frames:
         return None
 
-    frames = []
-    for f in sorted(mpa_files):
-        sample = os.path.basename(f).replace(suffix, "")
-        df = pd.read_csv(f, sep="\t", header=None, names=["taxonomy", sample])
-        frames.append(df.set_index("taxonomy"))
-    merged = pd.concat(frames, axis=1, sort=True).fillna(0)
+    merged = pd.concat(frames, axis=1, sort=True).fillna(0).astype("int64")
     merged.reset_index().to_csv(output, sep="\t", index=False)
     return output
 
 
-def merge_results(kraken_dir, mpa_dir, helper_path,
-                  mpa_suffix='nohuman.kraken.mpa.std.txt',
-                  report_suffix='nohuman.kraken.report.std.txt',
+def merge_results(kraken_dir, mpa_dir,
+                  mpa_suffix='.nohuman.kraken.mpa.std.txt',
+                  report_suffix='.nohuman.kraken.report.std.txt',
                   prefix=""):
-    """Aggregate Kraken MPAs, Bracken tables, and diversity outputs."""
+    """Aggregate Kraken counts, Bracken tables, and diversity outputs of the host-filtered run."""
     os.makedirs(mpa_dir, exist_ok=True)
     produced = []
 
+    log_info("Merging Kraken2 reports (clade read counts, Genus/Species)...")
+    produced.extend(combine_kraken_counts(_sample_files(kraken_dir, report_suffix), mpa_dir, prefix))
+
     log_info("Merging Kraken MPA files...")
-    combined_mpa = combine_mpa_tables(kraken_dir, mpa_suffix, os.path.join(mpa_dir, _prefix_name(prefix, '1-combine_mpa_std.txt')))
+    combined_mpa = combine_mpa_tables(
+        _sample_files(kraken_dir, mpa_suffix),
+        os.path.join(mpa_dir, _prefix_name(prefix, 'kraken_count_lineage.txt')),
+    )
     if combined_mpa:
-        log_info("Combined MPA output ready")
+        log_info("Combined lineage output ready")
         produced.append(combined_mpa)
     else:
         log_warning("No MPA files found to merge")
 
-    # Preserve OTU generation for downstream consumers
-    log_info("Creating OTU matrices from Kraken outputs...")
-    kraken2otu_script = os.path.join(helper_path, 'kraken2otu.py')
-    otu_output = os.path.join(mpa_dir, _prefix_name(prefix, 'count_separated'))
-    os.makedirs(otu_output, exist_ok=True)
-    remove_empty_reports(kraken_dir, report_suffix)
-    for level in ['c', 'o', 'f', 'g', 's']:
-        command = [
-            'python', kraken2otu_script,
-            '--extension', report_suffix,
-            '--inputfolder', kraken_dir,
-            '--level', level,
-            '--outdir', otu_output
-        ]
-        subprocess.run(command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    _rename_otu_outputs(otu_output)
+    log_info("Merging Bracken tables...")
+    for code, level in LEVELS.items():
+        produced.extend(combine_bracken_level(_sample_files(kraken_dir, f".{code}.bracken"), level, mpa_dir, prefix))
 
-    produced.extend(combine_all_bracken(kraken_dir, mpa_dir, prefix=prefix))
-    produced.extend(combine_diversity(kraken_dir, mpa_dir, prefix or "project"))
+    produced.extend(combine_diversity(kraken_dir, mpa_dir, prefix))
 
     log_success("Combined Kraken/Bracken results ready")
     return produced
 
 
-# FlowMeta: Automated End-to-End Metagenomic Profiling Pipeline
-# Author: Dongqiang Zeng
-# Email: interlaken@smu.edu.cn
-# Affiliation: Southern Medical University
-# Last Modified: 2025-11-15
-def update_mpa_column_names(file_path, mpa_files, mpa_suffix):
-    sample_ids = [os.path.basename(f).replace(mpa_suffix, "") for f in mpa_files]
-    if not os.path.exists(file_path):
-        return
-    df = pd.read_csv(file_path, sep='\t')
-    expected_cols = 1 + len(sample_ids)
-    if len(df.columns) != expected_cols:
-        log_warning("MPA column count mismatch; skipping rename")
-        return
-    df.columns = ['taxonomy'] + sample_ids
-    df.to_csv(file_path, sep='\t', index=False)
+def _merge_output_names(prefix: str) -> List[str]:
+    names = [_prefix_name(prefix, name) for name in MERGE_OUTPUT_NAMES + LEGACY_MERGE_NAMES]
+    project = prefix or "project"
+    return names + [f"01-{project}-diversity.genus.txt", f"02-{project}-diversity.species.txt"]
 
 
-# FlowMeta: Automated End-to-End Metagenomic Profiling Pipeline
-# Author: Dongqiang Zeng
-# Email: interlaken@smu.edu.cn
-# Affiliation: Southern Medical University
-# Last Modified: 2025-11-15
-def remove_empty_reports(directory, suffix):
-    empty_files = []
-    for path in glob.glob(os.path.join(directory, f"*{suffix}")):
-        if os.path.getsize(path) == 0:
-            empty_files.append(path)
-            os.remove(path)
-    if empty_files:
-        log_warning(f"Removed {len(empty_files)} empty report files before OTU generation")
-
-
-# FlowMeta: Automated End-to-End Metagenomic Profiling Pipeline
-# Author: Dongqiang Zeng
-# Email: interlaken@smu.edu.cn
-# Affiliation: Southern Medical University
-# Last Modified: 2025-11-15
-def _rename_otu_outputs(outdir):
-    if not os.path.isdir(outdir):
-        return
-    for path in glob.glob(os.path.join(outdir, "otu_table_*.csv")):
-        base = os.path.basename(path)
-        renamed = base.replace("otu_table_", "count_data_")
-        if renamed == base:
-            continue
-        target = os.path.join(outdir, renamed)
-        try:
-            os.replace(path, target)
-        except OSError:
-            continue
-
-
-def _merge_candidate_paths(mpa_dir, prefix):
-    base_files = [
-        _prefix_name(prefix, "1-combine_mpa_std.txt"),
-        _prefix_name(prefix, "2-combined_bracken_results_genus.txt"),
-        _prefix_name(prefix, "2-combined_bracken_results_species.txt"),
-    ]
-    return [os.path.join(mpa_dir, f) for f in base_files]
-
-
-def _merge_otu_directory(mpa_dir, prefix):
-    return os.path.join(mpa_dir, _prefix_name(prefix, "count_separated"))
-
-
-def _has_partial_merge_outputs(mpa_dir, prefix):
-    if any(os.path.exists(path) for path in _merge_candidate_paths(mpa_dir, prefix)):
-        return True
-    return os.path.isdir(_merge_otu_directory(mpa_dir, prefix))
-
-
-def _cleanup_merge_outputs(mpa_dir, prefix):
+def _cleanup_merge_outputs(mpa_dir: str, prefix: str) -> None:
     removed = []
-    for path in _merge_candidate_paths(mpa_dir, prefix):
+    for name in _merge_output_names(prefix):
+        path = os.path.join(mpa_dir, name)
         if not os.path.exists(path):
             continue
         try:
-            os.remove(path)
+            if os.path.isdir(path):
+                shutil.rmtree(path)
+            else:
+                os.remove(path)
             removed.append(path)
         except Exception as exc:
             log_warning(f"Failed to remove stale merge artifact {path}: {exc}")
-    otu_dir = _merge_otu_directory(mpa_dir, prefix)
-    if os.path.isdir(otu_dir):
-        try:
-            shutil.rmtree(otu_dir)
-            removed.append(otu_dir)
-        except Exception as exc:
-            log_warning(f"Failed to remove stale OTU directory {otu_dir}: {exc}")
     if removed:
         log_info(f"Removed {len(removed)} stale merge artifacts before rerun")
 
@@ -380,30 +326,27 @@ def _cleanup_merge_outputs(mpa_dir, prefix):
 # Email: interlaken@smu.edu.cn
 # Affiliation: Southern Medical University
 # Last Modified: 2025-11-15
-def run_merge_step(kraken_dir, mpa_dir, helper_path,
-                   mpa_suffix='nohuman.kraken.mpa.std.txt',
-                   report_suffix='nohuman.kraken.report.std.txt',
+def run_merge_step(kraken_dir, mpa_dir,
+                   mpa_suffix='.nohuman.kraken.mpa.std.txt',
+                   report_suffix='.nohuman.kraken.report.std.txt',
                    force=False,
                    prefix="",
                    step_number=10):
-    """Merge host-filtered Kraken/Bracken outputs of one run into OTU/MPA matrices."""
+    """Merge host-filtered Kraken/Bracken outputs of one run into per-rank matrices."""
     log_info("=" * 60)
     print_colorful_message(f"STEP {step_number}: Merge Kraken/Bracken outputs", 'cyan')
     log_info("=" * 60)
 
-    done_flag = os.path.join(mpa_dir, _prefix_name(prefix, "step6.task.complete"))
+    done_flag = os.path.join(mpa_dir, _prefix_name(prefix, "step10.task.complete"))
     if os.path.exists(done_flag) and not force:
         log_info(f"Skipped step {step_number} (already merged)")
         return True
 
-    if _has_partial_merge_outputs(mpa_dir, prefix) and (force or not os.path.exists(done_flag)):
-        log_info("Cleaning stale merge outputs before rerun")
-        _cleanup_merge_outputs(mpa_dir, prefix)
+    _cleanup_merge_outputs(mpa_dir, prefix)
 
     outputs = merge_results(
         kraken_dir,
         mpa_dir,
-        helper_path,
         mpa_suffix=mpa_suffix,
         report_suffix=report_suffix,
         prefix=prefix

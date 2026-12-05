@@ -102,6 +102,7 @@ flowmeta base \
 | `--kraken_confidence` | 0.2 | Pass a 0-1 threshold to kraken2 (pass `0` to disable). Changing it invalidates existing `06-tax/` results — rerun with `--force` from step 7 |
 | `--bracken_read_len` | 150 | Bracken `-r` read length (must match `database<N>mers.kmer_distrib` in DB) |
 | `--min_count` | 10 | Bracken `-t` minimum read threshold (official Bracken default 10) |
+| `--fastp_retries` / `--host_retries` / `--kraken_retries` | 3 | Per-sample retries when fastp, host removal or Kraken2/Bracken fails |
 
 **10-step workflow:**
 1. fastp QC and trimming → `02-qc/`
@@ -113,7 +114,7 @@ flowmeta base \
 7. Kraken2 classification → Bracken Genus/Species tables on the full-spectrum report (host reads still included) → `06-tax/`
 8. Kraken report validation (the report is the step-7 checkpoint: an existing report is kept and only missing Bracken tables are recomputed)
 9. Host taxa dropped from the full-spectrum reports and from the step-7 Bracken tables (fractions renormalised to 1) → `07-taxnh/`; Bracken is not rerun
-10. Matrix merging (OTU/MPA + Genus/Species Bracken) → `08-merge/`
+10. Matrix merging of the `07-taxnh/` results into per-rank matrices (`kraken_count_*`, `bracken_count_*`, `bracken_fraction_*`, `diversity_*`) → `08-merge/`
 
 ### 16S Amplicon
 
@@ -167,7 +168,7 @@ flowmeta base --step 7 --input_dir ... --output_dir ... --db_bowtie2 ... --db_kr
 # Run only step 7
 flowmeta base --step 7 --step_only --input_dir ... --output_dir ... --db_bowtie2 ... --db_kraken ...
 ```
-Resuming step 7 keeps existing Kraken2 reports and only recomputes missing Bracken tables; add `--force` to reclassify. Step 9 needs the step-7 Bracken tables and stops with a clear error when they are missing. Run directories written by flowmeta ≤ 0.3.x must first be relabelled with `tools/migrate_layout_v0.4.0.sh <OUT_DIR>` (`06-ku/07-bracken/08-ku2/09-mpa` → `06-tax/07-taxnh/08-merge`).
+Resuming step 7 keeps existing Kraken2 reports and only recomputes missing Bracken tables; add `--force` to reclassify. Step 9 needs the step-7 Bracken tables and stops with a clear error when they are missing. Step 10 only reads `07-taxnh/`: `--step 10 --force` rebuilds `08-merge/` (e.g. after upgrading a run from < 0.5.0) without touching Kraken2/Bracken results. Run directories written by flowmeta ≤ 0.3.x must first be relabelled with `tools/migrate_layout_v0.4.0.sh <OUT_DIR>` (`06-ku/07-bracken/08-ku2/09-mpa` → `06-tax/07-taxnh/08-merge`).
 
 ### Common errors
 
@@ -214,11 +215,16 @@ qiime feature-classifier fit-classifier-naive-bayes \
 
 ## Step 6: Interpret Results
 
-### Shotgun outputs (`08-merge/`)
-- `1-combine_mpa_std.txt` — merged MPA taxonomic profile (all samples)
-- `2-combined_bracken_results_{genus,species}.txt` — Bracken abundance matrices (genus/species only; host rows dropped, each column sums to 1)
-- `count_separated/` — merged Kraken2 clade count tables per level (c/o/f/g/s), not Bracken
-- Diversity matrices: Shannon, Simpson, Berger-Parker, Fisher's alpha
+### Shotgun outputs (`08-merge/`, flowmeta ≥ 0.5.0)
+Shared layout `name`, `taxonomy_id`, then one column per sample (sorted by sample id); all values come from the host-filtered `07-taxnh/`:
+- `kraken_count_{genus,species}.txt` — Kraken2 clade read counts (integer; taxon + descendants, not re-estimated)
+- `kraken_count_lineage.txt` — all-rank lineage table (`d__…|…|s__…` + sample columns, integer clade counts); the only place family/order/class counts exist
+- `bracken_count_{genus,species}.txt` — Bracken `new_est_reads`
+- `bracken_fraction_{genus,species}.txt` — the same counts as a per-sample fraction (5 decimals; host rows dropped, each column sums to 1)
+- `diversity_{genus,species}.txt` — per-sample alpha diversity (`Sample_ID`, Shannon, Simpson, Berger-Parker, Fisher's alpha, …)
+- `step10.task.complete` — checkpoint flag (prefixed with `--project_prefix` when given, as are all tables above)
+
+Runs made by flowmeta < 0.5.0 instead contain `1-combine_mpa_std.txt`, `2-combined_bracken_results_*.txt` and `count_separated/`; rerun `--step 10 --force` to get the layout above.
 
 ### Amplicon outputs (`06-export/`)
 - `otu_table.tsv` — feature (ASV/OTU) abundance table

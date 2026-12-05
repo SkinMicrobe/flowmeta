@@ -272,7 +272,7 @@
   <p><strong>代码仓库：</strong> <a href="https://github.com/SkinMicrobe/FlowMeta" target="_blank" rel="noopener">https://github.com/SkinMicrobe/FlowMeta</a></p>
   <p><strong>作者：</strong> 曾东强 (Dongqiang Zeng) · 南方医科大学</p>
   <p><strong>邮箱：</strong> <a href="mailto:interlaken@smu.edu.cn">interlaken@smu.edu.cn</a></p>
-  <p><strong>版本：</strong> 对应 flowmeta 0.4.0（输出目录 06-tax / 07-taxnh / 08-merge；Bracken 仅属、种两级）</p>
+  <p><strong>版本：</strong> 对应 flowmeta 0.5.0（输出目录 06-tax / 07-taxnh / 08-merge；Bracken 仅属、种两级；08-merge 为分级矩阵）</p>
 </div>
 
 <!-- ======================================================================= -->
@@ -411,13 +411,14 @@
 ├── <span class="file">SAMPLE001.s.bracken</span>                <span class="comment"># Bracken 种级（已删宿主行）</span>
 └── <span class="file">SAMPLE001.task.complete</span>
               <span class="flow-arrow">↓</span>
-<span class="comment">步骤 10: 结果矩阵合并</span>
+<span class="comment">步骤 10: 结果矩阵合并（分级矩阵，统一布局 name / taxonomy_id / 样本列）</span>
 <span class="dir">08-merge/</span>
-├── <span class="file">1-combine_mpa_std.txt</span>      <span class="comment"># MPA 合并表</span>
-├── <span class="file">2-combined_bracken_results_genus.txt</span>  <span class="comment"># Bracken 属级合并表</span>
-├── <span class="file">2-combined_bracken_results_species.txt</span>  <span class="comment"># Bracken 种级合并表</span>
-├── <span class="file">count_separated/count_data_{C,O,F,G,S}.csv</span>  <span class="comment"># Kraken2 各级计数表（非 Bracken）</span>
-└── <span class="file">step6.task.complete</span>
+├── <span class="file">kraken_count_genus.txt</span> / <span class="file">kraken_count_species.txt</span>   <span class="comment"># Kraken2 clade 读段数（整数，未重估）</span>
+├── <span class="file">kraken_count_lineage.txt</span>   <span class="comment"># 全层级谱系表（各样本 MPA 报告合并）</span>
+├── <span class="file">bracken_count_genus.txt</span> / <span class="file">bracken_count_species.txt</span>   <span class="comment"># Bracken new_est_reads</span>
+├── <span class="file">bracken_fraction_genus.txt</span> / <span class="file">bracken_fraction_species.txt</span>   <span class="comment"># Bracken 样本内占比（每列和 = 1）</span>
+├── <span class="file">diversity_genus.txt</span> / <span class="file">diversity_species.txt</span>   <span class="comment"># α 多样性（Sample_ID + 各指标）</span>
+└── <span class="file">step10.task.complete</span>
   </div>
 </div>
 
@@ -811,7 +812,7 @@ kraken2 --db $db_kraken \
         <h4>🔧 关键参数</h4>
         <table class="param-table">
           <tr><th>参数</th><th>默认值</th><th>说明</th></tr>
-          <tr><td><code>--min_count</code></td><td>10</td><td>Bracken 最小计数</td></tr>
+          <tr><td>（无独立参数）</td><td>—</td><td>步骤 9 不重跑 Bracken，沿用步骤 7 的属/种 Bracken 表（-r 150 / -t 10）</td></tr>
         </table>
       </div>
     </div>
@@ -848,7 +849,7 @@ kraken2 --db $db_kraken \
     </div>
 
     <div class="tip">
-      <strong>💡 为什么需要步骤 9：</strong> 步骤 7 的 Kraken 报告包含宿主分类，这会影响微生物群落分析。步骤 9 移除宿主分类后重新运行 Bracken，获得更准确的微生物丰度估计。
+      <strong>💡 为什么需要步骤 9：</strong> 步骤 7 的 Kraken 报告与 Bracken 表包含宿主分类，这会影响微生物群落分析。Bracken 必须先在含人全谱报告上估计、再删宿主行并归一：若先删人再跑 Bracken，落在 root / Eukaryota 等祖先层的模糊读段会被全部分给微生物，造成丰度虚高。
     </div>
   </div>
 
@@ -862,12 +863,12 @@ kraken2 --db $db_kraken \
     <div class="grid-2">
       <div class="info-box">
         <h4>📝 功能描述</h4>
-        <p>合并所有样本的结果为统一矩阵，便于下游分析：</p>
+        <p>把步骤 9 的去宿主结果合并为分级矩阵，便于下游分析。所有表共用同一布局：<code>name</code>、<code>taxonomy_id</code>，随后每个样本一列（样本按 id 排序）：</p>
         <ul style="margin: 10px 0 10px 20px;">
-          <li>OTU 表生成</li>
-          <li>MPA 格式合并</li>
-          <li>Bracken 表合并</li>
-          <li>支持项目前缀</li>
+          <li>Kraken2 属/种级计数表 + 全层级谱系表（clade 读段数，整数，未重估）</li>
+          <li>Bracken 属/种级 new_est_reads 计数表与占比表（每列和 = 1）</li>
+          <li>属/种级 α 多样性表（Sample_ID + 各指标）</li>
+          <li>支持项目前缀（<code>--project_prefix</code>）</li>
         </ul>
       </div>
 
@@ -882,44 +883,40 @@ kraken2 --db $db_kraken \
 
     <div class="step-diagram">
 <span class="comment">输入: 所有样本的 07-taxnh/ 目录</span>
-<span class="comment">      ├── SAMPLE001.nohuman.kraken.mpa.std.txt</span>
-<span class="comment">      ├── SAMPLE001.g.bracken / SAMPLE001.s.bracken</span>
-<span class="comment">      ├── SAMPLE002.nohuman.kraken.mpa.std.txt</span>
-<span class="comment">      ├── SAMPLE002.g.bracken / SAMPLE002.s.bracken</span>
-<span class="comment">      └── ...</span>
+<span class="comment">      ├── SAMPLE001.nohuman.kraken.report.std.txt</span>   <span class="comment"># 属/种级 Kraken2 计数 → kraken_count_{genus,species}.txt</span>
+<span class="comment">      ├── SAMPLE001.nohuman.kraken.mpa.std.txt</span>      <span class="comment"># 全层级谱系 → kraken_count_lineage.txt</span>
+<span class="comment">      ├── SAMPLE001.g.bracken / SAMPLE001.s.bracken</span>   <span class="comment"># → bracken_{count,fraction}_{genus,species}.txt</span>
+<span class="comment">      ├── SAMPLE001.diversity.g.txt / .s.txt</span>         <span class="comment"># → diversity_{genus,species}.txt</span>
+<span class="comment">      └── ...（SAMPLE002 同上）</span>
 
-<span class="flow-arrow">↓ 调用 helper 脚本</span>
+<span class="flow-arrow">↓ pandas 直接读取（不再调用 helper 脚本）</span>
 
-<span class="comment">helper/kreport2mpa.py</span>
-├── 转换 Kraken 报告为 MPA 格式
-└── 生成物种路径
-
-<span class="comment">helper/combine_mpa.py</span>
-├── 合并所有样本的 MPA 文件
-└── 生成 combined.mpa.tsv
-
-<span class="comment">helper/combine_bracken_outputs.py</span>
-├── 合并所有样本的 Bracken 表
-└── 生成 combined.bracken.tsv
-
-<span class="comment">helper/kraken2otu.py</span>
-├── 生成 OTU 表
-└── 生成 combined.otu.tsv
+<span class="comment">处理:</span>
+├── Kraken2 报告取 rank = G / S 行的 clade 读段数（整数，不重估）
+├── MPA 谱系报告按 taxonomy 行合并，缺失记 0
+├── Bracken 表取 new_est_reads；占比 = 该行 / 样本微生物总数（5 位小数）
+└── 多样性文件解析为 Sample_ID + 指标列
 
 <span class="flow-arrow">↓</span>
 
 <span class="comment">输出: 08-merge/</span>
-<span class="file">1-combine_mpa_std.txt</span>                        <span class="comment"># 物种路径 × 样本矩阵</span>
-├── <span class="file">2-combined_bracken_results_genus.txt</span>     <span class="comment"># Bracken 属级丰度表</span>
-├── <span class="file">2-combined_bracken_results_species.txt</span>   <span class="comment"># Bracken 种级丰度表</span>
-├── <span class="file">01-project-diversity.genus.txt</span> / <span class="file">02-project-diversity.species.txt</span>   <span class="comment"># 各样本多样性指数</span>
-├── <span class="file">count_separated/count_data_{C,O,F,G,S}.csv</span>   <span class="comment"># Kraken2 各级计数表</span>
-└── <span class="file">step6.task.complete</span>
+<span class="file">kraken_count_genus.txt</span> / <span class="file">kraken_count_species.txt</span>   <span class="comment"># Kraken2 clade 读段数（整数）</span>
+├── <span class="file">kraken_count_lineage.txt</span>   <span class="comment"># 全层级谱系表（taxonomy + 样本列）</span>
+├── <span class="file">bracken_count_genus.txt</span> / <span class="file">bracken_count_species.txt</span>   <span class="comment"># Bracken new_est_reads</span>
+├── <span class="file">bracken_fraction_genus.txt</span> / <span class="file">bracken_fraction_species.txt</span>   <span class="comment"># Bracken 占比，每列和 = 1</span>
+├── <span class="file">diversity_genus.txt</span> / <span class="file">diversity_species.txt</span>   <span class="comment"># 各样本多样性指数</span>
+└── <span class="file">step10.task.complete</span>
 
-<span class="comment">格式示例:</span>
-<span class="comment"># combined.mpa.tsv</span>
-k__Bacteria|...|g__Escherichia|m_coli|s__coli    1000    500    0
-k__Bacteria|...|g__Lactobacillus|...         500    2000   100
+<span class="comment">格式示例（kraken_count_genus.txt）:</span>
+name	taxonomy_id	SAMPLE001	SAMPLE002
+Cutibacterium	1747	12053	8021
+Malassezia	55193	3227	15440
+...
+
+<span class="comment">格式示例（kraken_count_lineage.txt）:</span>
+taxonomy	SAMPLE001	SAMPLE002
+d__Bacteria	152630	98411
+d__Bacteria|p__Actinomycetota|c__Actinomycetes|...|g__Cutibacterium|s__Cutibacterium_acnes	12053	8021
 ...
     </div>
 
@@ -1074,8 +1071,14 @@ flowmeta_base \
       <tr><td><code>--skip_host_extract</code></td><td>False</td><td>跳过步骤 5</td></tr>
       <tr><td><code>--no_shm</code></td><td>-</td><td>禁用共享内存缓存</td></tr>
       <tr><td><code>--fastp_length_required</code></td><td>50</td><td>fastp 最小读长</td></tr>
-<tr><td><code>--kraken_confidence</code></td><td>0.2</td><td>kraken2 置信度阈值</td></tr>
+      <tr><td><code>--kraken_confidence</code></td><td>0.2</td><td>kraken2 置信度阈值（0 = 关闭）</td></tr>
+      <tr><td><code>--bracken_read_len</code></td><td>150</td><td>Bracken 读长 -r</td></tr>
       <tr><td><code>--min_count</code></td><td>10</td><td>Bracken 最小计数</td></tr>
+      <tr><td><code>--fastp_retries</code> / <code>--host_retries</code> / <code>--kraken_retries</code></td><td>3</td><td>fastp / 去宿主 / Kraken2 失败重试次数</td></tr>
+      <tr><td><code>--suffix1</code> / <code>--suffix2</code></td><td><code>_1.fastq.gz</code> / <code>_2.fastq.gz</code></td><td>双端 FASTQ 后缀</td></tr>
+      <tr><td><code>--check_result</code></td><td>False</td><td>启用步骤 2/4 完整性检查</td></tr>
+      <tr><td><code>--shm_path</code></td><td>/dev/shm/&lt;db_name&gt;</td><td>Kraken2 库共享内存缓存路径</td></tr>
+      <tr><td><code>--dry_run</code> / <code>--print_config</code></td><td>False</td><td>只打印解析后的配置，不运行</td></tr>
     </tbody>
   </table>
 </div>
@@ -1092,9 +1095,11 @@ flowmeta_base \
     </thead>
     <tbody>
       <tr><td><code>*.task.complete</code></td><td><code>02-qc/</code></td><td>步骤 1: fastp 质控完成</td></tr>
-      <tr><td><code>*.task.complete</code></td><td><code>03-hr/</code></td><td>步骤 3: 宿主去除完成</td></tr>
-<tr><td><code>*.task.complete</code></td><td><code>06-tax/</code></td><td>步骤 7: Kraken 分类 + 属/种 Bracken 完成（断点 = Kraken2 报告）</td></tr>
+      <tr><td><code>*.task.complete</code></td><td><code>03-hr/</code> + <code>04-bam/</code></td><td>步骤 3: 宿主去除完成</td></tr>
+      <tr><td><code>*.task.complete</code></td><td><code>05-host/</code></td><td>步骤 5: 宿主 reads 导出完成（可选步骤）</td></tr>
+      <tr><td><code>*.task.complete</code></td><td><code>06-tax/</code></td><td>步骤 7: Kraken 分类 + 属/种 Bracken 完成（断点 = Kraken2 报告）</td></tr>
       <tr><td><code>*.task.complete</code></td><td><code>07-taxnh/</code></td><td>步骤 9: 宿主过滤完成</td></tr>
+      <tr><td><code>step10.task.complete</code></td><td><code>08-merge/</code></td><td>步骤 10: 矩阵合并完成（带 <code>--project_prefix</code> 时文件名加前缀）</td></tr>
     </tbody>
   </table>
 
@@ -1103,7 +1108,7 @@ flowmeta_base \
     <ul style="margin: 10px 0 0 20px;">
       <li>使用 <code>--step N</code> 从步骤 N 开始运行</li>
       <li>已完成的样本会被自动跳过</li>
-      <li>使用 <li><code>--force</code> 强制重新运行所有样本</li>
+      <li>使用 <code>--force</code> 强制重新运行所有样本</li>
       <li>删除特定样本的 <code>.task.complete</code> 文件可单独重新处理该样本</li>
     </ul>
   </div>
@@ -1153,7 +1158,7 @@ flowmeta_base \
     <p><strong>维护者：</strong> 曾东强 (Dongqiang Zeng)</p>
     <p><strong>机构：</strong> 南方医科大学 (Southern Medical University)</p>
     <p><strong>邮箱：</strong> <a href="mailto:interlaken@smu.edu.cn">interlaken@smu.edu.cn</a></p>
-  <p><strong>版本：</strong> 对应 flowmeta 0.4.0（输出目录 06-tax / 07-taxnh / 08-merge；Bracken 仅属、种两级）</p>
+  <p><strong>版本：</strong> 对应 flowmeta 0.5.0（输出目录 06-tax / 07-taxnh / 08-merge；Bracken 仅属、种两级；08-merge 为分级矩阵）</p>
   </div>
 
   <h3>引用</h3>

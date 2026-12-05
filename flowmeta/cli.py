@@ -12,7 +12,7 @@ from .flowmeta_base import flowmeta_base, DEFAULT_SUFFIX1, DEFAULT_SUFFIX2
 # Email: interlaken@smu.edu.cn
 # Affiliation: Southern Medical University
 def _version():
-    return "0.4.0"
+    return "0.5.0"
 
 
 def build_base_parser(prog=None, add_help=True):
@@ -31,7 +31,7 @@ def build_base_parser(prog=None, add_help=True):
             "6 Kraken2 DB copy to shared memory (disable with --no_shm); "
             "7 Kraken2 + Bracken (G/S) on full-spectrum reports -> 06-tax; 8 report validation; "
             "9 host-taxid filtering of reports and Bracken tables -> 07-taxnh; "
-            "10 merge OTU/MPA/Bracken matrices -> 08-merge. Use --step N to resume from a specific step."
+            "10 merge Kraken/Bracken matrices (G/S + lineage) -> 08-merge. Use --step N to resume from a specific step."
         ),
     )
     if add_help:

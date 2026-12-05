@@ -506,7 +506,7 @@ def flowmeta_base(
     else:
         log_step_skip(9, "Kraken host cleanup (remove human taxa)")
 
-    # Step 10: Merge everything into OTU/MPA matrices
+    # Step 10: Merge everything into per-rank count/fraction matrices
     if should_run_step(10):
         if run_merge_step is None:
             detail = f" ({STEP6_IMPORT_ERROR})" if STEP6_IMPORT_ERROR else ""
@@ -516,13 +516,12 @@ def flowmeta_base(
             )
         announce_step(
             10,
-            "Merge Kraken/Bracken outputs into OTU/MPA matrices",
+            "Merge Kraken/Bracken outputs into per-rank matrices",
             lambda: f"{count_filtered_mpa()} MPA / {count_bracken_tables()} Bracken",
         )
         run_merge_step(
             paths["kraken_filtered"],
             paths["mpa"],
-            helper_path=helper_itm,
             mpa_suffix=".nohuman.kraken.mpa.std.txt",
             report_suffix=".nohuman.kraken.report.std.txt",
             force=force,
@@ -531,7 +530,7 @@ def flowmeta_base(
         )
         summarize_step("Merge", "Combine Kraken/Bracken tables", True)
     else:
-        log_step_skip(10, "Merge Kraken/Bracken outputs into OTU/MPA matrices")
+        log_step_skip(10, "Merge Kraken/Bracken outputs into per-rank matrices")
 
     # Cleanup DB from RAM if requested
     if copy_db_to_shm and kraken_db_cached:

@@ -6,7 +6,7 @@
 
 FlowMeta 将两大类微生物组分析流程封装为统一的 Python 命令行工具：
 
-- **`flowmeta base`**（shotgun 宏基因组）：10 步流程，覆盖 fastp → Bowtie2 → Kraken2/Bracken → 宿主分类过滤 → OTU/MPA 矩阵合并。
+- **`flowmeta base`**（shotgun 宏基因组）：10 步流程，覆盖 fastp → Bowtie2 → Kraken2/Bracken → 宿主分类过滤 → 分级矩阵合并。
 - **`flowmeta amplicon`**（16S 扩增子）：5 步流程，覆盖 QIIME2 导入 → 质控 → 去噪 (DADA2/VSEARCH) → 物种分类 → 导出。
 
 每个步骤写入检查点标记文件，支持断点续跑。
@@ -20,10 +20,20 @@ FlowMeta 将两大类微生物组分析流程封装为统一的 Python 命令行
 - 同时支持 shotgun 宏基因组和 16S 扩增子分析。
 - 自动检测单端/双端测序数据，自动选择最优 `trunc_len`。
 - 支持 DADA2（ASV）和 VSEARCH（97% OTU）两种去噪方法。
-- 智能检查点（per-sample `.task.complete` / per-step `stepN.done`），支持增量运行。
+- 智能检查点（shotgun 每样本 `SAMPLE.task.complete`、合并步 `step10.task.complete`；扩增子每步 `stepN.done`），支持增量运行。
 - 可选共享内存缓存加速 Kraken2。
 - 可配置项目前缀标识合并输出。
 - 详细的逐步骤日志。
+
+## 0.5.0 更新说明
+
+- **`08-merge` 重建为分级矩阵**，统一布局：`name`、`taxonomy_id`，随后每个样本一列（样本按 id 排序）。
+  - `kraken_count_genus.txt` / `kraken_count_species.txt`：Kraken2 clade 读段数（整数；含下级分类单元，未重估）。
+  - `kraken_count_lineage.txt`：全层级谱系表（各样本 MPA 报告合并；取代 `1-combine_mpa_std.txt`）。
+  - `bracken_count_{genus,species}.txt` / `bracken_fraction_{genus,species}.txt`：Bracken `new_est_reads` 及其样本内占比（每列和为 1）。
+  - `diversity_genus.txt` / `diversity_species.txt`：α 多样性表（`Sample_ID` + 各指标一列）。
+- 删除：`2-combined_bracken_results_*.txt`（`_num`/`_frac` 交错列）、`count_separated/count_data_{C,O,F,G,S}.csv`、`01-/02-<project>-diversity.*.txt`；合并步检查点改为 `step10.task.complete`（原 `step6.task.complete`）。
+- 步骤 10 不再调用 `helper/kraken2otu.py`，直接读取 `07-taxnh` 的结果。已有运行目录用 `flowmeta base --step 10 --force` 即可重出 `08-merge`（不重跑 Kraken2/Bracken）。
 
 ## 0.4.0 更新说明
 
@@ -167,6 +177,9 @@ flowmeta_amplicon \
 | `--db_kraken` | Kraken2 数据库目录，需含 `hash.k2d`、`opts.k2d`、`taxo.k2d`。 |
 | `--threads` | 线程数（默认 32）。 |
 | `--batch` | fastp/Kraken2 并行样本批次大小（默认 2）。 |
+| `--fastp_retries` / `--host_retries` / `--kraken_retries` | fastp（含完整性检查）、Bowtie2 去宿主、Kraken2/Bracken 单样本失败后的重试次数（各默认 3）。 |
+| `--fastp_length_required` | fastp `--length_required`，最短读长（默认 50）。 |
+| `--suffix1` / `--suffix2` | 配对用的 R1 / R2 FASTQ 后缀（默认 `_1.fastq.gz` / `_2.fastq.gz`）。 |
 | `--bracken_read_len` | Bracken 读长参数 `-r`（默认 150，须与库内 `database<N>mers.kmer_distrib` 匹配）。 |
 | `--min_count` | Bracken 最小 read 阈值 `-t`（默认 10）。 |
 | `--skip_integrity_checks` | 跳过 FASTQ 完整性检查。 |
@@ -179,6 +192,7 @@ flowmeta_amplicon \
 | `--skip_host_extract` | 跳过步骤 5 的宿主 reads 导出。 |
 | `--no_shm` / `--shm_path` | 控制 Kraken2 共享内存缓存。 |
 | `--se` | 按单端模式处理。 |
+| `--dry_run` / `--print_config` | 打印解析后的配置（`--print_config` 为 JSON）后退出，不运行。 |
 
 ### `flowmeta amplicon` — 16S 扩增子
 
@@ -208,7 +222,7 @@ flowmeta_amplicon \
 | 7 | Kraken2 分类，再在含人全谱报告上跑属/种两级 Bracken（仍含人源读段）→ `06-tax/` |
 | 8 | Kraken 报告验证 |
 | 9 | 从报告与步骤 7 的 Bracken 表中删宿主 TaxID 行（比例重新归一到 1）→ `07-taxnh/` |
-| 10 | 合并 OTU/MPA/Bracken 矩阵 → `08-merge/` |
+| 10 | 把 `07-taxnh` 的结果合并成分级矩阵：`kraken_count_{genus,species}`、`kraken_count_lineage`、`bracken_{count,fraction}_{genus,species}`、`diversity_{genus,species}` → `08-merge/` |
 
 ### 16S 扩增子
 
@@ -233,8 +247,21 @@ flowmeta_amplicon \
 05-host/          # 可选的宿主 reads 导出
 06-tax/           # Kraken2 报告 + 属/种 Bracken 表 + 多样性（仍含人源读段）
 07-taxnh/         # 去宿主报告 + 属/种 Bracken 表（已删宿主行、比例归一）+ 多样性
-08-merge/         # 合并的 OTU/MPA/Bracken 矩阵（属/种）
+08-merge/         # 合并的分级矩阵（已去宿主；见下表）
 ```
+
+`08-merge/` 各表（统一布局 `name`、`taxonomy_id`、每样本一列；谱系表与多样性表首列分别为 `taxonomy` / `Sample_ID`）：
+
+| 文件 | 内容 |
+| --- | --- |
+| `kraken_count_genus.txt`、`kraken_count_species.txt` | 属 / 种级 Kraken2 clade 读段数（整数；含下级分类单元，未重估）。某样本缺该级行时记 `0`。 |
+| `kraken_count_lineage.txt` | 全层级谱系表（`d__…|…|s__…`，整数 clade 读段数）：各样本 `*.nohuman.kraken.mpa.std.txt` 的合并。 |
+| `bracken_count_genus.txt`、`bracken_count_species.txt` | 属 / 种级 Bracken `new_est_reads`。 |
+| `bracken_fraction_genus.txt`、`bracken_fraction_species.txt` | `new_est_reads` 除以该样本微生物总数（5 位小数；每列和为 1）。 |
+| `diversity_genus.txt`、`diversity_species.txt` | 各样本 α 多样性指标（`Sample_ID`、`Shannon_Diversity`、……）。 |
+| `step10.task.complete` | 检查点标记（带 `--project_prefix` 时为 `<prefix>step10.task.complete`）。 |
+
+全部取自 `07-taxnh/`：宿主谱系行已删，Kraken2 计数保留原 clade 总数（谱系表中 `root` 等祖先行仍含人源读段），只有 Bracken 比例重新归一。科/目/纲等更高层级只保留在谱系表中。
 
 ### 16S 扩增子
 

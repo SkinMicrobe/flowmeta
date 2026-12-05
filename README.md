@@ -2,7 +2,7 @@
 
 **FlowMeta** packages two end-to-end bioinformatics workflows into a single Python package that can be deployed on any Linux/WSL environment:
 
-- **`flowmeta base`** (shotgun metagenomics): 10-step pipeline covering fastp → Bowtie2 → Kraken2/Bracken → host-taxid filtering → OTU/MPA matrix merge.
+- **`flowmeta base`** (shotgun metagenomics): 10-step pipeline covering fastp → Bowtie2 → Kraken2/Bracken → host-taxid filtering → per-rank matrix merge.
 - **`flowmeta amplicon`** (16S amplicon): 5-step pipeline covering QIIME2 import → QC → denoise (DADA2/VSEARCH) → taxonomy classification → export.
 
 Each processing phase writes checkpoint flags so you can resume or re-run individual stages with confidence.
@@ -12,10 +12,20 @@ Each processing phase writes checkpoint flags so you can resume or re-run indivi
 - End-to-end orchestration for both shotgun metagenomic and 16S amplicon workflows.
 - Auto-detection of paired-end vs single-end reads with optimal `trunc_len` defaults.
 - Supports both DADA2 (ASV) and VSEARCH (97% OTU) denoising for amplicon data.
-- Smart checkpointing (`.task.complete` per sample / `stepN.done` per step) for incremental runs.
+- Smart checkpointing (`SAMPLE.task.complete` per sample, `step10.task.complete` for the shotgun merge step, `stepN.done` per amplicon step) for incremental runs.
 - Shared-memory (optional) caching for Kraken2 databases.
 - Configurable project prefix applied to merged outputs.
 - Detailed per-step logs stored alongside generated data.
+
+## What's new in 0.5.0
+
+- **`08-merge` rebuilt as per-rank matrices** with one shared layout: `name`, `taxonomy_id`, then one column per sample (samples sorted by id).
+  - `kraken_count_genus.txt` / `kraken_count_species.txt` — Kraken2 clade read counts (integer; taxon + descendants, not re-estimated).
+  - `kraken_count_lineage.txt` — all-rank lineage table (per-sample MPA reports merged; replaces `1-combine_mpa_std.txt`).
+  - `bracken_count_{genus,species}.txt` / `bracken_fraction_{genus,species}.txt` — Bracken `new_est_reads` and its per-sample fraction (sums to 1 per sample).
+  - `diversity_genus.txt` / `diversity_species.txt` — alpha-diversity table (`Sample_ID` + one column per metric).
+- Removed: `2-combined_bracken_results_*.txt` (interleaved `_num`/`_frac` columns), `count_separated/count_data_{C,O,F,G,S}.csv`, `01-/02-<project>-diversity.*.txt`. The merge checkpoint flag is now `step10.task.complete` (was `step6.task.complete`).
+- Step 10 no longer shells out to `helper/kraken2otu.py`; it reads the `07-taxnh` outputs directly. Regenerate `08-merge` of an existing run with `flowmeta base --step 10 --force` (Kraken2/Bracken are not re-run).
 
 ## What's new in 0.4.0
 
@@ -166,6 +176,9 @@ flowmeta_amplicon \
 | `--db_kraken` | Kraken2 database directory (must include `hash.k2d`, `opts.k2d`, `taxo.k2d`). |
 | `--threads` | Worker threads per sample (default 32). |
 | `--batch` | Samples processed in parallel for fastp/Kraken (default 2). |
+| `--fastp_retries` / `--host_retries` / `--kraken_retries` | Retries per sample when fastp (+ integrity check), Bowtie2 host removal or Kraken2/Bracken fails (default 3 each). |
+| `--fastp_length_required` | fastp `--length_required`, minimum read length (default 50). |
+| `--suffix1` / `--suffix2` | Read 1 / Read 2 FASTQ suffixes used for pairing (default `_1.fastq.gz` / `_2.fastq.gz`). |
 | `--bracken_read_len` | Bracken read length `-r` (default 150; must match `database<N>mers.kmer_distrib` in Kraken2 DB). |
 | `--min_count` | Bracken minimum read threshold `-t` (default 10). |
 | `--skip_integrity_checks` | Skip FASTQ integrity checks. |
@@ -178,6 +191,7 @@ flowmeta_amplicon \
 | `--skip_host_extract` | Skip samtools host FASTQ extraction (Step 5). |
 | `--no_shm`/`--shm_path` | Control Kraken2 shared-memory caching. |
 | `--se` | Treat input as single-end reads. |
+| `--dry_run` / `--print_config` | Print the resolved config (JSON for `--print_config`) and exit without running. |
 
 ### `flowmeta amplicon` — 16S Amplicon
 
@@ -207,7 +221,7 @@ flowmeta_amplicon \
 | 7 | Kraken2 classification, then Bracken at Genus/Species level on the full-spectrum report (host reads still included) → `06-tax/`. |
 | 8 | Kraken report validation. |
 | 9 | Host-taxid filtering of the reports and of the Step 7 Bracken tables (fractions renormalised to 1) → `07-taxnh/`. |
-| 10 | Merge OTU/MPA/Bracken matrices → `08-merge/`. |
+| 10 | Merge the `07-taxnh` results into per-rank matrices: `kraken_count_{genus,species}`, `kraken_count_lineage`, `bracken_{count,fraction}_{genus,species}`, `diversity_{genus,species}` → `08-merge/`. |
 
 ### 16S Amplicon
 
@@ -232,8 +246,21 @@ flowmeta_amplicon \
 05-host/          # optional host reads (samtools)
 06-tax/           # Kraken2 reports + Bracken Genus/Species tables + diversity (host reads still included)
 07-taxnh/         # Host-filtered reports + Bracken Genus/Species tables (host rows dropped, fractions renormalised) + diversity
-08-merge/         # Merged OTU/MPA/Bracken matrices (Genus/Species)
+08-merge/         # Merged per-rank matrices (host-filtered; see table below)
 ```
+
+`08-merge/` tables (shared layout `name`, `taxonomy_id`, one column per sample; the lineage and diversity tables start with `taxonomy` / `Sample_ID` instead):
+
+| File | Content |
+| --- | --- |
+| `kraken_count_genus.txt`, `kraken_count_species.txt` | Kraken2 clade read counts at genus / species (integer; taxon + descendants, not re-estimated). Rows lacking the rank in a sample are `0`. |
+| `kraken_count_lineage.txt` | All-rank lineage table (`d__…|…|s__…`, integer clade counts): the per-sample `*.nohuman.kraken.mpa.std.txt` files merged. |
+| `bracken_count_genus.txt`, `bracken_count_species.txt` | Bracken `new_est_reads` per genus / species. |
+| `bracken_fraction_genus.txt`, `bracken_fraction_species.txt` | `new_est_reads` divided by the sample's microbial total (5 decimals; sums to 1 per sample). |
+| `diversity_genus.txt`, `diversity_species.txt` | Alpha-diversity metrics per sample (`Sample_ID`, `Shannon_Diversity`, …). |
+| `step10.task.complete` | Checkpoint flag (`[<prefix>]step10.task.complete` with `--project_prefix`). |
+
+All values come from `07-taxnh/`: rows of the host lineage are dropped, Kraken2 counts keep their original clade totals (in the lineage table, ancestors such as `root` still include human reads), only Bracken fractions are renormalised. Higher ranks (family/order/class) are available only through the lineage table.
 
 ### 16S Amplicon
 
