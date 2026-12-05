@@ -25,24 +25,6 @@ FlowMeta 将两大类微生物组分析流程封装为统一的 Python 命令行
 - 可配置项目前缀标识合并输出。
 - 详细的逐步骤日志。
 
-## 0.5.0 更新说明
-
-- **`08-merge` 重建为分级矩阵**，统一布局：`name`、`taxonomy_id`，随后每个样本一列（样本按 id 排序）。
-  - `kraken_count_genus.txt` / `kraken_count_species.txt`：Kraken2 clade 读段数（整数；含下级分类单元，未重估）。
-  - `kraken_count_lineage.txt`：全层级谱系表（各样本 MPA 报告合并；取代 `1-combine_mpa_std.txt`）。
-  - `bracken_count_{genus,species}.txt` / `bracken_fraction_{genus,species}.txt`：Bracken `new_est_reads` 及其样本内占比（每列和为 1）。
-  - `diversity_genus.txt` / `diversity_species.txt`：α 多样性表（`Sample_ID` + 各指标一列）。
-- 删除：`2-combined_bracken_results_*.txt`（`_num`/`_frac` 交错列）、`count_separated/count_data_{C,O,F,G,S}.csv`、`01-/02-<project>-diversity.*.txt`；合并步检查点改为 `step10.task.complete`（原 `step6.task.complete`）。
-- 步骤 10 不再调用 `helper/kraken2otu.py`，直接读取 `07-taxnh` 的结果。已有运行目录用 `flowmeta base --step 10 --force` 即可重出 `08-merge`（不重跑 Kraken2/Bracken）。
-
-## 0.4.0 更新说明
-
-- **输出目录改名**：`06-ku` / `07-bracken` / `08-ku2` / `09-mpa` → `06-tax` / `07-taxnh` / `08-merge`，Bracken 表与其来源的 Kraken2 报告放在同一目录。
-- **Bracken 只做到属、种两级**（`SAMPLE.g.bracken`、`SAMPLE.s.bracken`），不再产出科/目级表与科/目合并矩阵。
-- **Kraken2 报告是步骤 7 的断点**：已有报告直接复用，只补算缺失的 Bracken 表；`*.kraken.output.txt` 跑完后可删。
-- 去掉 `--enable_bracken_step7`（步骤 7 必跑 Bracken）。步骤 9 不再运行 Bracken：只删步骤 7 表中的宿主谱系行并把比例重新归一。
-- ≤ 0.3.x 的旧运行目录可原地换名：`tools/migrate_layout_v0.4.0.sh <output_dir>`（旧目录先带 sha256 清单归档）。
-
 ## 安装
 
 ### 方式 A：使用 environment.yml（推荐）
@@ -325,6 +307,26 @@ ls dist/
 
 - 英文主 README：[README.md](README.md)
 - HTML 教程：[docs/tutorial.html](docs/tutorial.html)
+
+## 版本更新说明
+
+### 0.5.0
+
+- **`08-merge` 重建为分级矩阵**，统一布局：`name`、`taxonomy_id`，随后每个样本一列（样本按 id 排序）。
+  - `kraken_count_genus.txt` / `kraken_count_species.txt`：Kraken2 clade 读段数（整数；含下级分类单元，未重估）。
+  - `kraken_count_lineage.txt`：全层级谱系表（各样本 MPA 报告合并；取代 `1-combine_mpa_std.txt`）。
+  - `bracken_count_{genus,species}.txt` / `bracken_fraction_{genus,species}.txt`：Bracken `new_est_reads` 及其样本内占比（每列和为 1）。
+  - `diversity_genus.txt` / `diversity_species.txt`：α 多样性表（`Sample_ID` + 各指标一列）。
+- 删除：`2-combined_bracken_results_*.txt`（`_num`/`_frac` 交错列）、`count_separated/count_data_{C,O,F,G,S}.csv`、`01-/02-<project>-diversity.*.txt`；合并步检查点改为 `step10.task.complete`（原 `step6.task.complete`）。
+- 步骤 10 不再调用 `helper/kraken2otu.py`，直接读取 `07-taxnh` 的结果。已有运行目录用 `flowmeta base --step 10 --force` 即可重出 `08-merge`（不重跑 Kraken2/Bracken）。
+
+### 0.4.0
+
+- **输出目录改名**：`06-ku` / `07-bracken` / `08-ku2` / `09-mpa` → `06-tax` / `07-taxnh` / `08-merge`，Bracken 表与其来源的 Kraken2 报告放在同一目录。
+- **Bracken 只做到属、种两级**（`SAMPLE.g.bracken`、`SAMPLE.s.bracken`），不再产出科/目级表与科/目合并矩阵。
+- **Kraken2 报告是步骤 7 的断点**：已有报告直接复用，只补算缺失的 Bracken 表；`*.kraken.output.txt` 跑完后可删。
+- 去掉 `--enable_bracken_step7`（步骤 7 必跑 Bracken）。步骤 9 不再运行 Bracken：只删步骤 7 表中的宿主谱系行并把比例重新归一。
+- ≤ 0.3.x 的旧运行目录可原地换名：`tools/migrate_layout_v0.4.0.sh <output_dir>`（旧目录先带 sha256 清单归档）。
 
 ## 联系方式
 

@@ -17,24 +17,6 @@ Each processing phase writes checkpoint flags so you can resume or re-run indivi
 - Configurable project prefix applied to merged outputs.
 - Detailed per-step logs stored alongside generated data.
 
-## What's new in 0.5.0
-
-- **`08-merge` rebuilt as per-rank matrices** with one shared layout: `name`, `taxonomy_id`, then one column per sample (samples sorted by id).
-  - `kraken_count_genus.txt` / `kraken_count_species.txt` — Kraken2 clade read counts (integer; taxon + descendants, not re-estimated).
-  - `kraken_count_lineage.txt` — all-rank lineage table (per-sample MPA reports merged; replaces `1-combine_mpa_std.txt`).
-  - `bracken_count_{genus,species}.txt` / `bracken_fraction_{genus,species}.txt` — Bracken `new_est_reads` and its per-sample fraction (sums to 1 per sample).
-  - `diversity_genus.txt` / `diversity_species.txt` — alpha-diversity table (`Sample_ID` + one column per metric).
-- Removed: `2-combined_bracken_results_*.txt` (interleaved `_num`/`_frac` columns), `count_separated/count_data_{C,O,F,G,S}.csv`, `01-/02-<project>-diversity.*.txt`. The merge checkpoint flag is now `step10.task.complete` (was `step6.task.complete`).
-- Step 10 no longer shells out to `helper/kraken2otu.py`; it reads the `07-taxnh` outputs directly. Regenerate `08-merge` of an existing run with `flowmeta base --step 10 --force` (Kraken2/Bracken are not re-run).
-
-## What's new in 0.4.0
-
-- **Output directories renamed**: `06-ku` / `07-bracken` / `08-ku2` / `09-mpa` → `06-tax` / `07-taxnh` / `08-merge`. Each Bracken table now sits next to the Kraken2 report it was computed from.
-- **Bracken at Genus and Species only** (`SAMPLE.g.bracken`, `SAMPLE.s.bracken`). Family/Order tables and the merged family/order matrices are no longer produced.
-- **The Kraken2 report is the Step 7 checkpoint**: an existing report is kept and only missing Bracken tables are recomputed; `*.kraken.output.txt` may be deleted after a run.
-- `--enable_bracken_step7` was removed (Bracken always runs in Step 7). Step 9 no longer runs Bracken: it drops host-lineage rows from the Step 7 tables and renormalises the fractions.
-- Runs produced by ≤ 0.3.x can be relabelled in place: `tools/migrate_layout_v0.4.0.sh <output_dir>` (old directories are archived with a sha256 manifest first).
-
 ## Graphical Abstract
 
 ![Graphical Abstract](docs/FlowMeta-workflow.png)
@@ -324,6 +306,26 @@ ls dist/
 
 - Companion README (中文操作指南): [`README.zh.md`](README.zh.md)
 - HTML tutorial: [`docs/tutorial.html`](docs/tutorial.html)
+
+## Release Notes
+
+### 0.5.0
+
+- **`08-merge` rebuilt as per-rank matrices** with one shared layout: `name`, `taxonomy_id`, then one column per sample (samples sorted by id).
+  - `kraken_count_genus.txt` / `kraken_count_species.txt` — Kraken2 clade read counts (integer; taxon + descendants, not re-estimated).
+  - `kraken_count_lineage.txt` — all-rank lineage table (per-sample MPA reports merged; replaces `1-combine_mpa_std.txt`).
+  - `bracken_count_{genus,species}.txt` / `bracken_fraction_{genus,species}.txt` — Bracken `new_est_reads` and its per-sample fraction (sums to 1 per sample).
+  - `diversity_genus.txt` / `diversity_species.txt` — alpha-diversity table (`Sample_ID` + one column per metric).
+- Removed: `2-combined_bracken_results_*.txt` (interleaved `_num`/`_frac` columns), `count_separated/count_data_{C,O,F,G,S}.csv`, `01-/02-<project>-diversity.*.txt`. The merge checkpoint flag is now `step10.task.complete` (was `step6.task.complete`).
+- Step 10 no longer shells out to `helper/kraken2otu.py`; it reads the `07-taxnh` outputs directly. Regenerate `08-merge` of an existing run with `flowmeta base --step 10 --force` (Kraken2/Bracken are not re-run).
+
+### 0.4.0
+
+- **Output directories renamed**: `06-ku` / `07-bracken` / `08-ku2` / `09-mpa` → `06-tax` / `07-taxnh` / `08-merge`. Each Bracken table now sits next to the Kraken2 report it was computed from.
+- **Bracken at Genus and Species only** (`SAMPLE.g.bracken`, `SAMPLE.s.bracken`). Family/Order tables and the merged family/order matrices are no longer produced.
+- **The Kraken2 report is the Step 7 checkpoint**: an existing report is kept and only missing Bracken tables are recomputed; `*.kraken.output.txt` may be deleted after a run.
+- `--enable_bracken_step7` was removed (Bracken always runs in Step 7). Step 9 no longer runs Bracken: it drops host-lineage rows from the Step 7 tables and renormalises the fractions.
+- Runs produced by ≤ 0.3.x can be relabelled in place: `tools/migrate_layout_v0.4.0.sh <output_dir>` (old directories are archived with a sha256 manifest first).
 
 ## Support
 
