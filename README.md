@@ -199,7 +199,7 @@ flowmeta_amplicon \
 | 6 | Stage Kraken2 DB to shared memory. |
 | 7 | Kraken2/Bracken classification. |
 | 8 | Kraken report validation. |
-| 9 | Remove host taxa + rerun Bracken. |
+| 9 | Rerun Bracken on the full-spectrum reports, then remove host taxa from the reports and Bracken tables (fractions renormalised to 1). |
 | 10 | Merge OTU/MPA/Bracken matrices. |
 
 ### 16S Amplicon
@@ -225,7 +225,7 @@ flowmeta_amplicon \
 05-host/          # optional host reads (samtools)
 06-ku/            # Kraken2 reports/outputs
 07-bracken/       # Bracken abundance tables
-08-ku2/           # Host-filtered rerun (reports + diversity)
+08-ku2/           # Host-filtered reports + Bracken tables (host rows dropped) + diversity
 09-mpa/           # Merged OTU/MPA/summary matrices
 ```
 

@@ -482,7 +482,7 @@ def flowmeta_base(
     elif not should_run_step(8):
         log_step_skip(8, "Kraken report validation")
 
-    # Step 9: Remove host taxa from reports (Kraken2 second pass)
+    # Step 9: Re-run Bracken on the full-spectrum reports, then drop host taxa from reports and Bracken tables
     if should_run_step(9):
         announce_step(9, "Kraken host cleanup (remove human taxa)", count_kraken_reports)
         run_remove_host_counts(
@@ -494,7 +494,7 @@ def flowmeta_base(
             force=force,
             step_number=9,
         )
-        summarize_step("Kraken host cleanup", "Filter human taxa + rerun Bracken", True)
+        summarize_step("Kraken host cleanup", "Bracken on full-spectrum reports + filter human taxa", True)
     else:
         log_step_skip(9, "Kraken host cleanup (remove human taxa)")
 

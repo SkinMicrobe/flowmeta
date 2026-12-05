@@ -112,7 +112,7 @@ flowmeta base \
 6. Kraken2 DB staging to shared memory
 7. Kraken2/Bracken classification → `06-ku/` + `07-bracken/`
 8. Kraken report validation
-9. Host taxid filtering + Bracken rerun → `08-ku2/`
+9. Bracken rerun on the full-spectrum reports → host rows dropped (fractions renormalised to 1) → `08-ku2/` (outputs written by flowmeta ≤ 0.3.0 ran Bracken on the host-pruned report; redo with `--step 9 --force`)
 10. Matrix merging → `09-mpa/`
 
 ### 16S Amplicon

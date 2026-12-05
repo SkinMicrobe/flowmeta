@@ -12,7 +12,7 @@ from .flowmeta_base import flowmeta_base, DEFAULT_SUFFIX1, DEFAULT_SUFFIX2
 # Email: interlaken@smu.edu.cn
 # Affiliation: Southern Medical University
 def _version():
-    return "0.3.0"
+    return "0.3.1"
 
 
 def build_base_parser(prog=None, add_help=True):
@@ -29,7 +29,7 @@ def build_base_parser(prog=None, add_help=True):
             "Step map: 1 fastp QC; 2 fastp integrity check (requires --check_result and no --skip_integrity_checks); "
             "3 Bowtie2 host removal; 4 host-removal integrity check; 5 optional host read export; "
             "6 Kraken2 DB copy to shared memory (disable with --no_shm); "
-            "7 Kraken2/Bracken classification; 8 report validation; 9 host-taxid filtering + re-Bracken; "
+            "7 Kraken2/Bracken classification; 8 report validation; 9 re-Bracken on full-spectrum reports + host-taxid filtering; "
             "10 merge OTU/MPA/Bracken matrices. Use --step N to resume from a specific step."
         ),
     )

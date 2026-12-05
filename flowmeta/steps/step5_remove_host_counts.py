@@ -408,7 +408,9 @@ def write_alpha_diversity(bracken_file: str, out_file: str) -> None:
 # Email: interlaken@smu.edu.cn
 # Affiliation: Southern Medical University
 # Last Modified: 2025-11-15
-def _standardize_report(in_report: str, out_report: str, host_taxids: set) -> bool:
+def _standardize_report(in_report: str, out_report: str, host_taxids: set,
+                        removed_taxids: Optional[set] = None) -> bool:
+    """Prune host taxa and their subtree from a Kraken report, collecting the pruned taxids."""
     blocked_indent = -1
     has_genus = False
     kept_lines = 0
@@ -444,10 +446,11 @@ def _standardize_report(in_report: str, out_report: str, host_taxids: set) -> bo
                 current_indent = len(raw_name) - len(raw_name.lstrip(" "))
                 if blocked_indent != -1 and current_indent <= blocked_indent:
                     blocked_indent = -1
-                if blocked_indent != -1:
-                    continue
-                if current_taxid in host_taxids:
-                    blocked_indent = current_indent
+                if blocked_indent != -1 or current_taxid in host_taxids:
+                    if removed_taxids is not None:
+                        removed_taxids.add(current_taxid)
+                    if current_taxid in host_taxids and blocked_indent == -1:
+                        blocked_indent = current_indent
                     continue
 
                 new_line = f"{pct}\t{cov_reads}\t{agg_reads}\t{rank_code}\t{current_taxid}\t{raw_name}\n"
@@ -467,9 +470,40 @@ def _standardize_report(in_report: str, out_report: str, host_taxids: set) -> bo
     return True
 
 
+def _drop_taxa_from_bracken(bracken_file: str, removed_taxids: set) -> Tuple[int, int]:
+    """Remove pruned taxa from a Bracken table and renormalise fraction_total_reads to sum to 1."""
+    with open(bracken_file, "r") as fin:
+        lines = fin.read().splitlines()
+    if not lines:
+        return 0, 0
+    kept = []
+    dropped = dropped_reads = 0
+    for line in lines[1:]:
+        parts = line.split("\t")
+        if len(parts) < 7:
+            continue
+        if parts[1] in removed_taxids:
+            dropped += 1
+            dropped_reads += int(float(parts[5]))
+        else:
+            kept.append(parts)
+    total = sum(float(p[5]) for p in kept)
+    with open(bracken_file, "w") as fout:
+        fout.write(lines[0] + "\n")
+        for p in kept:
+            p[6] = f"{float(p[5]) / total:.5f}" if total else "0.00000"
+            fout.write("\t".join(p) + "\n")
+    return dropped, dropped_reads
+
+
 def process_one_sample_remove_host(sample_id, in_dir, out_dir, db_kraken, helper_path,
                                    min_count=10, host_taxids=None, force=False, bracken_read_len=150):
-    """Remove host taxa, regenerate MPA, rerun Bracken, and compute diversity."""
+    """Prune host taxa from the Kraken report, re-estimate Bracken on the full-spectrum report,
+    drop the pruned taxa from the Bracken tables, and compute diversity.
+
+    Bracken spreads each node's direct reads over its descendant genomes, so the host genome
+    must still be present during estimation; otherwise ambiguous ancestor-level reads are
+    pushed onto microbes. Host rows are removed afterwards and fractions renormalised to 1."""
     if host_taxids is None:
         host_taxids = {
             '33208', '6072', '33213', '33511', '7711', '89593', '7742', '7776',
@@ -502,19 +536,20 @@ def process_one_sample_remove_host(sample_id, in_dir, out_dir, db_kraken, helper
     log_info(f"Removing host taxa from {sample_id}")
 
     try:
-        if not _standardize_report(rpt, nohum_std, host_taxids):
+        removed_taxids: set = set()
+        if not _standardize_report(rpt, nohum_std, host_taxids, removed_taxids):
             return
         shutil.copyfile(nohum_std, nohum_rpt)
 
         convert_report_to_mpa(nohum_std, nohum_mpa, include_intermediate=False)
 
-        # Re-run Bracken using filtered report
         bracken_success = False
+        host_reads = 0
         for level, level_code in [('G', 'g'), ('S', 's'), ('F', 'f'), ('O', 'o')]:
             bracken_output = os.path.join(out_dir, f"{sample_id}.{level_code}.bracken")
             bracken_cmd = [
                 'bracken', '-d', db_kraken,
-                '-i', nohum_rpt,
+                '-i', rpt,
                 '-o', bracken_output,
                 '-r', str(bracken_read_len),
                 '-l', level,
@@ -525,6 +560,9 @@ def process_one_sample_remove_host(sample_id, in_dir, out_dir, db_kraken, helper
                 _log_subprocess_failure(sample_id, f'bracken ({level})', result)
             else:
                 bracken_success = True
+                dropped, reads = _drop_taxa_from_bracken(bracken_output, removed_taxids)
+                if level == 'S':
+                    host_reads = reads
 
         if not bracken_success:
             log_warning(f"[{sample_id}] Bracken failed; outputs may be empty")
@@ -539,7 +577,7 @@ def process_one_sample_remove_host(sample_id, in_dir, out_dir, db_kraken, helper
         if _outputs_ready(outputs):
             with open(done_flag, 'w') as f:
                 f.write('Host removal from Kraken results complete')
-            log_success(f"Host-removed Kraken data ready: {sample_id}")
+            log_success(f"Host-removed Kraken data ready: {sample_id} (host reads dropped from Bracken: {host_reads})")
         else:
             missing = [p for p in outputs if not (os.path.exists(p) and os.path.getsize(p) > 0)]
             log_warning(f"Filtered Kraken outputs missing for {sample_id}: {missing}; task flag not written")
@@ -594,7 +632,7 @@ def run_remove_host_counts(in_dir, out_dir, db_kraken, helper_path,
             return original_total
         sample_ids = pending
 
-    log_info(f"Samples to process: {len(sample_ids)} | batch_size={batch_size} | bracken -r {bracken_read_len} -t {min_count}")
+    log_info(f"Samples to process: {len(sample_ids)} | batch_size={batch_size} | bracken -r {bracken_read_len} -t {min_count} on full-spectrum Kraken reports; host taxa dropped afterwards")
 
     if not sample_ids:
         log_warning("No samples require processing (force disabled)")

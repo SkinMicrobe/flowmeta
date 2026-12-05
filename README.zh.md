@@ -200,7 +200,7 @@ flowmeta_amplicon \
 | 6 | 将 Kraken2 数据库拷贝到共享内存 |
 | 7 | Kraken2/Bracken 分类 |
 | 8 | Kraken 报告验证 |
-| 9 | 去宿主 TaxID 再过滤并重跑 Bracken |
+| 9 | 在含人全谱报告上重跑 Bracken，再从报告与 Bracken 表中删宿主 TaxID 行（比例重新归一到 1） |
 | 10 | 合并 OTU/MPA/Bracken 矩阵 |
 
 ### 16S 扩增子
@@ -226,7 +226,7 @@ flowmeta_amplicon \
 05-host/          # 可选的宿主 reads 导出
 06-ku/            # Kraken2 报告
 07-bracken/       # Bracken 丰度表
-08-ku2/           # 去宿主后的二次分类输出
+08-ku2/           # 去宿主报告 + Bracken 表（已删宿主行）+ 多样性
 09-mpa/           # 最终 OTU/MPA/汇总矩阵
 ```
 
