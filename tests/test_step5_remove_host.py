@@ -1,4 +1,6 @@
-"""Self-checks for step 9: Bracken runs on the full-spectrum report, host rows are dropped afterwards.
+"""Self-checks for step 9: host taxa are dropped from the step-7 Bracken tables and from the reports.
+
+Bracken itself is not run here any more (it ran on the full-spectrum report in step 7).
 
 Run: python tests/test_step5_remove_host.py   (or pytest tests/)
 """
@@ -25,20 +27,20 @@ REPORT = (
     "40.00\t1200\t100\tR1\t2759\t  Eukaryota\n"
     "39.00\t1170\t10\tD\t33208\t    Metazoa\n"
     "38.00\t1140\t10\tP\t7711\t      Chordata\n"
+    "31.00\t930\t30\tG\t9605\t              Homo\n"
     "30.00\t900\t900\tS\t9606\t                Homo sapiens\n"
 )
-# fake bracken: records its arguments and writes a fixed table to -o
-FAKE_BRACKEN = """#!/bin/sh
-echo "$@" > "$FAKE_LOG"
-out=""
-while [ $# -gt 0 ]; do
-  if [ "$1" = "-o" ]; then out="$2"; fi
-  shift
-done
-printf '%b\\n' "name\\ttaxonomy_id\\ttaxonomy_lvl\\tkraken_assigned_reads\\tadded_reads\\tnew_est_reads\\tfraction_total_reads" \\
-  "Homo sapiens\\t9606\\tS\\t1000\\t0\\t1000\\t0.50000" \
-  "Escherichia coli\\t562\\tS\\t500\\t500\\t1000\\t0.50000" > "$out"
-"""
+# full-spectrum Bracken tables as step 7 writes them (host row still present)
+FULL_SPECTRUM = {
+    "g": (HEADER + "\n"
+          "Homo\t9605\tG\t1000\t0\t1000\t0.50000\n"
+          "Escherichia\t561\tG\t500\t500\t1000\t0.50000\n"),
+    "s": (HEADER + "\n"
+          "Homo sapiens\t9606\tS\t1000\t0\t1000\t0.50000\n"
+          "Escherichia coli\t562\tS\t500\t500\t1000\t0.50000\n"),
+}
+# any bracken call in step 9 is a regression: leave a marker and fail
+FAKE_BRACKEN = '#!/bin/sh\necho called > "$FAKE_MARKER"\nexit 1\n'
 
 
 def _rows(path):
@@ -46,18 +48,44 @@ def _rows(path):
         return [ln.split("\t") for ln in fh.read().splitlines()[1:]]
 
 
+def _use_fake_bin(tmp, script):
+    bin_dir = os.path.join(tmp, "bin")
+    os.makedirs(bin_dir)
+    fake = os.path.join(bin_dir, "bracken")
+    with open(fake, "w") as fh:
+        fh.write(script)
+    os.chmod(fake, 0o755)
+    marker = os.path.join(tmp, "bracken.was_called")
+    old = (os.environ.get("PATH"), os.environ.get("FAKE_MARKER"))
+    os.environ["PATH"] = bin_dir + os.pathsep + (old[0] or "")
+    os.environ["FAKE_MARKER"] = marker
+    return marker, old
+
+
+def _restore_env(old):
+    for key, val in zip(("PATH", "FAKE_MARKER"), old):
+        if val is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = val
+
+
 def test_drop_taxa_from_bracken():
     with tempfile.TemporaryDirectory() as tmp:
-        path = os.path.join(tmp, "x.s.bracken")
-        with open(path, "w") as fh:
+        src, dst = os.path.join(tmp, "in.s.bracken"), os.path.join(tmp, "out.s.bracken")
+        with open(src, "w") as fh:
             fh.write(HEADER + "\n")
             fh.write("Homo sapiens\t9606\tS\t1000\t0\t1000\t0.55556\n")
             fh.write("Escherichia coli\t562\tS\t500\t500\t1000\t0.38889\n")
             fh.write("Staphylococcus aureus\t1280\tS\t100\t200\t300\t0.05556\n")
-        assert _drop_taxa_from_bracken(path, {"33208", "7711", "9606"}) == (1, 1000)
-        rows = _rows(path)
+        assert _drop_taxa_from_bracken(src, dst, {"33208", "7711", "9606"}) == (1, 1000)
+        rows = _rows(dst)
         assert [r[1] for r in rows] == ["562", "1280"]
         assert [r[6] for r in rows] == ["0.76923", "0.23077"]
+        with open(dst) as fh:
+            assert fh.readline().rstrip("\n") == HEADER
+        with open(src) as fh:
+            assert "9606" in fh.read()  # the full-spectrum table of step 7 stays untouched
 
 
 def test_standardize_report_collects_removed_taxids():
@@ -67,51 +95,57 @@ def test_standardize_report_collects_removed_taxids():
             fh.write(REPORT)
         removed = set()
         assert _standardize_report(src, dst, {"33208", "7711", "9606"}, removed) is True
-        assert removed == {"33208", "7711", "9606"}
+        assert removed == {"33208", "7711", "9605", "9606"}
         with open(dst) as fh:
             lines = fh.read().splitlines()
         assert [ln.split("\t")[4] for ln in lines] == ["1", "131567", "2", "561", "562", "2759"]
 
 
-def test_step_runs_bracken_on_full_spectrum_then_drops_host():
+def test_step_drops_host_from_step7_tables_without_running_bracken():
     with tempfile.TemporaryDirectory() as tmp:
-        in_dir, out_dir, bin_dir = (os.path.join(tmp, d) for d in ("in", "out", "bin"))
-        for d in (in_dir, out_dir, bin_dir):
-            os.makedirs(d)
+        in_dir, out_dir = os.path.join(tmp, "06-tax"), os.path.join(tmp, "07-taxnh")
+        os.makedirs(in_dir)
         with open(os.path.join(in_dir, "s1.kraken.report.txt"), "w") as fh:
             fh.write(REPORT)
-        fake_log = os.path.join(tmp, "bracken.args")
-        fake = os.path.join(bin_dir, "bracken")
-        with open(fake, "w") as fh:
-            fh.write(FAKE_BRACKEN)
-        os.chmod(fake, 0o755)
+        for code, text in FULL_SPECTRUM.items():
+            with open(os.path.join(in_dir, f"s1.{code}.bracken"), "w") as fh:
+                fh.write(text)
 
-        old_env = (os.environ.get("PATH"), os.environ.get("FAKE_LOG"))
-        os.environ["PATH"] = bin_dir + os.pathsep + (old_env[0] or "")
-        os.environ["FAKE_LOG"] = fake_log
+        marker, old = _use_fake_bin(tmp, FAKE_BRACKEN)
         try:
-            process_one_sample_remove_host("s1", in_dir, out_dir, "/fake/db", None, force=True)
+            process_one_sample_remove_host("s1", in_dir, out_dir, force=True)
         finally:
-            for key, val in zip(("PATH", "FAKE_LOG"), old_env):
-                if val is None:
-                    os.environ.pop(key, None)
-                else:
-                    os.environ[key] = val
+            _restore_env(old)
 
-        with open(fake_log) as fh:
-            args = fh.read().split()
-        assert args[args.index("-i") + 1] == os.path.join(in_dir, "s1.kraken.report.txt")
-        assert args[args.index("-r") + 1] == "150" and args[args.index("-t") + 1] == "10"
+        assert not os.path.exists(marker), "step 9 must not call bracken"
         assert os.path.exists(os.path.join(out_dir, "s1.task.complete"))
-        for code in "gsfo":
+        for code, bug in (("g", "561"), ("s", "562")):
             path = os.path.join(out_dir, f"s1.{code}.bracken")
             with open(path) as fh:
                 assert fh.readline().rstrip("\n") == HEADER
             rows = _rows(path)
-            assert [r[1] for r in rows] == ["562"]
+            assert [r[1] for r in rows] == [bug]
             assert rows[0][6] == "1.00000"
-        with open(os.path.join(out_dir, "s1.nohuman.kraken.report.std.txt")) as fh:
-            assert "9606" not in fh.read()
+            assert os.path.getsize(os.path.join(out_dir, f"s1.diversity.{code}.txt")) > 0
+        for code in "fo":
+            assert not os.path.exists(os.path.join(out_dir, f"s1.{code}.bracken"))
+        for name in ("s1.nohuman.kraken.report.std.txt", "s1.nohuman.kraken.report.txt"):
+            with open(os.path.join(out_dir, name)) as fh:
+                assert "9606" not in fh.read()
+        assert os.path.getsize(os.path.join(out_dir, "s1.nohuman.kraken.mpa.std.txt")) > 0
+
+
+def test_missing_step7_table_is_not_silently_accepted():
+    with tempfile.TemporaryDirectory() as tmp:
+        in_dir, out_dir = os.path.join(tmp, "06-tax"), os.path.join(tmp, "07-taxnh")
+        os.makedirs(in_dir)
+        with open(os.path.join(in_dir, "s1.kraken.report.txt"), "w") as fh:
+            fh.write(REPORT)
+        with open(os.path.join(in_dir, "s1.g.bracken"), "w") as fh:
+            fh.write(FULL_SPECTRUM["g"])
+        process_one_sample_remove_host("s1", in_dir, out_dir)
+        assert not os.path.exists(os.path.join(out_dir, "s1.task.complete"))
+        assert not os.path.exists(os.path.join(out_dir, "s1.g.bracken"))
 
 
 if __name__ == "__main__":

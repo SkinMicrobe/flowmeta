@@ -99,7 +99,7 @@ flowmeta base \
 | `--check_result` | off | Enable integrity checks on steps 2 and 4 |
 | `--skip_host_extract` | off | Skip host FASTQ export (step 5) |
 | `--no_shm` | off | Disable Kraken2 RAM caching |
-| `--kraken_confidence` | 0.2 | Pass a 0-1 threshold to kraken2 (pass `0` to disable). Changing it invalidates existing 06-ku/07-bracken results — rerun with `--force` from step 7 |
+| `--kraken_confidence` | 0.2 | Pass a 0-1 threshold to kraken2 (pass `0` to disable). Changing it invalidates existing `06-tax/` results — rerun with `--force` from step 7 |
 | `--bracken_read_len` | 150 | Bracken `-r` read length (must match `database<N>mers.kmer_distrib` in DB) |
 | `--min_count` | 10 | Bracken `-t` minimum read threshold (official Bracken default 10) |
 
@@ -110,10 +110,10 @@ flowmeta base \
 4. Host-removed FASTQ check (needs `--check_result`)
 5. Optional host read extraction → `05-host/`
 6. Kraken2 DB staging to shared memory
-7. Kraken2/Bracken classification → `06-ku/` + `07-bracken/`
-8. Kraken report validation
-9. Bracken rerun on the full-spectrum reports → host rows dropped (fractions renormalised to 1) → `08-ku2/` (outputs written by flowmeta ≤ 0.3.0 ran Bracken on the host-pruned report; redo with `--step 9 --force`)
-10. Matrix merging → `09-mpa/`
+7. Kraken2 classification → Bracken Genus/Species tables on the full-spectrum report (host reads still included) → `06-tax/`
+8. Kraken report validation (the report is the step-7 checkpoint: an existing report is kept and only missing Bracken tables are recomputed)
+9. Host taxa dropped from the full-spectrum reports and from the step-7 Bracken tables (fractions renormalised to 1) → `07-taxnh/`; Bracken is not rerun
+10. Matrix merging (OTU/MPA + Genus/Species Bracken) → `08-merge/`
 
 ### 16S Amplicon
 
@@ -167,6 +167,7 @@ flowmeta base --step 7 --input_dir ... --output_dir ... --db_bowtie2 ... --db_kr
 # Run only step 7
 flowmeta base --step 7 --step_only --input_dir ... --output_dir ... --db_bowtie2 ... --db_kraken ...
 ```
+Resuming step 7 keeps existing Kraken2 reports and only recomputes missing Bracken tables; add `--force` to reclassify. Step 9 needs the step-7 Bracken tables and stops with a clear error when they are missing. Run directories written by flowmeta ≤ 0.3.x must first be relabelled with `tools/migrate_layout_v0.4.0.sh <OUT_DIR>` (`06-ku/07-bracken/08-ku2/09-mpa` → `06-tax/07-taxnh/08-merge`).
 
 ### Common errors
 
@@ -177,6 +178,7 @@ flowmeta base --step 7 --step_only --input_dir ... --output_dir ... --db_bowtie2
 | "Input must be a valid sequence table" | trunc_len too short for paired-end merge | Use auto (250 for PE) or increase |
 | Kraken2 DB not found | Wrong path or missing .k2d files | Verify `hash.k2d`, `opts.k2d`, `taxo.k2d` exist |
 | bowtie2 index not found | Not built | `bowtie2-build reference.fna prefix` |
+| "Step 9 requires the Genus/Species Bracken tables produced by step 7" | Step 7 did not finish, or the run directory still uses the ≤ 0.3.x layout | Relabel old runs with `tools/migrate_layout_v0.4.0.sh`, then rerun with `--step 7` |
 | Empty OTU table | No reads pass quality filters | Check fastp reports, try lower `--trunc_len` |
 
 ## Step 5: Database Setup Reference
@@ -212,9 +214,10 @@ qiime feature-classifier fit-classifier-naive-bayes \
 
 ## Step 6: Interpret Results
 
-### Shotgun outputs (`09-mpa/`)
+### Shotgun outputs (`08-merge/`)
 - `1-combine_mpa_std.txt` — merged MPA taxonomic profile (all samples)
-- `2-combined_bracken_results_*.txt` — abundance matrices at genus/species/family/order levels
+- `2-combined_bracken_results_{genus,species}.txt` — Bracken abundance matrices (genus/species only; host rows dropped, each column sums to 1)
+- `count_separated/` — merged Kraken2 clade count tables per level (c/o/f/g/s), not Bracken
 - Diversity matrices: Shannon, Simpson, Berger-Parker, Fisher's alpha
 
 ### Amplicon outputs (`06-export/`)

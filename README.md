@@ -17,6 +17,14 @@ Each processing phase writes checkpoint flags so you can resume or re-run indivi
 - Configurable project prefix applied to merged outputs.
 - Detailed per-step logs stored alongside generated data.
 
+## What's new in 0.4.0
+
+- **Output directories renamed**: `06-ku` / `07-bracken` / `08-ku2` / `09-mpa` → `06-tax` / `07-taxnh` / `08-merge`. Each Bracken table now sits next to the Kraken2 report it was computed from.
+- **Bracken at Genus and Species only** (`SAMPLE.g.bracken`, `SAMPLE.s.bracken`). Family/Order tables and the merged family/order matrices are no longer produced.
+- **The Kraken2 report is the Step 7 checkpoint**: an existing report is kept and only missing Bracken tables are recomputed; `*.kraken.output.txt` may be deleted after a run.
+- `--enable_bracken_step7` was removed (Bracken always runs in Step 7). Step 9 no longer runs Bracken: it drops host-lineage rows from the Step 7 tables and renormalises the fractions.
+- Runs produced by ≤ 0.3.x can be relabelled in place: `tools/migrate_layout_v0.4.0.sh <output_dir>` (old directories are archived with a sha256 manifest first).
+
 ## Graphical Abstract
 
 ![Graphical Abstract](docs/FlowMeta-workflow.png)
@@ -153,7 +161,7 @@ flowmeta_amplicon \
 | Flag | Description |
 | --- | --- |
 | `--input_dir` | Directory containing raw FASTQ files (paired `_1.fastq.gz`/`_2.fastq.gz`). |
-| `--output_dir` | Target workspace; creates `02-qc` … `09-mpa`. |
+| `--output_dir` | Target workspace; creates `02-qc` … `08-merge`. |
 | `--db_bowtie2` | Path prefix of the host Bowtie2 index. |
 | `--db_kraken` | Kraken2 database directory (must include `hash.k2d`, `opts.k2d`, `taxo.k2d`). |
 | `--threads` | Worker threads per sample (default 32). |
@@ -162,7 +170,6 @@ flowmeta_amplicon \
 | `--min_count` | Bracken minimum read threshold `-t` (default 10). |
 | `--skip_integrity_checks` | Skip FASTQ integrity checks. |
 | `--check_result` | Enable integrity checks (Steps 2 and 4). |
-| `--enable_bracken_step7` | Run Bracken during Step 7 (default: Kraken2 only). |
 | `--kraken_confidence` | 0–1 threshold passed to kraken2 `--confidence` (default `0.2`; pass `0` to disable). Changing it invalidates existing Step 7+ outputs — rerun with `--force`. |
 | `--project_prefix` | Label prepended to merged outputs (e.g. `SMOOTH-`). |
 | `--force` | Recompute even if checkpoint markers exist. |
@@ -197,10 +204,10 @@ flowmeta_amplicon \
 | 4 | Host-removed FASTQ integrity check (requires `--check_result`). |
 | 5 | Optional samtools host-read export. |
 | 6 | Stage Kraken2 DB to shared memory. |
-| 7 | Kraken2/Bracken classification. |
+| 7 | Kraken2 classification, then Bracken at Genus/Species level on the full-spectrum report (host reads still included) → `06-tax/`. |
 | 8 | Kraken report validation. |
-| 9 | Rerun Bracken on the full-spectrum reports, then remove host taxa from the reports and Bracken tables (fractions renormalised to 1). |
-| 10 | Merge OTU/MPA/Bracken matrices. |
+| 9 | Host-taxid filtering of the reports and of the Step 7 Bracken tables (fractions renormalised to 1) → `07-taxnh/`. |
+| 10 | Merge OTU/MPA/Bracken matrices → `08-merge/`. |
 
 ### 16S Amplicon
 
@@ -223,10 +230,9 @@ flowmeta_amplicon \
 03-hr/            # host-removed FASTQ
 04-bam/           # Bowtie2 BAM/indices
 05-host/          # optional host reads (samtools)
-06-ku/            # Kraken2 reports/outputs
-07-bracken/       # Bracken abundance tables
-08-ku2/           # Host-filtered reports + Bracken tables (host rows dropped) + diversity
-09-mpa/           # Merged OTU/MPA/summary matrices
+06-tax/           # Kraken2 reports + Bracken Genus/Species tables + diversity (host reads still included)
+07-taxnh/         # Host-filtered reports + Bracken Genus/Species tables (host rows dropped, fractions renormalised) + diversity
+08-merge/         # Merged OTU/MPA/Bracken matrices (Genus/Species)
 ```
 
 ### 16S Amplicon

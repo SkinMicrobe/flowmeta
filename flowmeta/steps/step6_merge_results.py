@@ -99,7 +99,7 @@ def combine_bracken_level(level_files: List[str], level_name: str, output: str) 
 
 def combine_all_bracken(work_dir: str, out_dir: str, prefix: str = "") -> List[str]:
     outputs: List[str] = []
-    level_map = {"g": "genus", "f": "family", "o": "order", "s": "species"}
+    level_map = {"g": "genus", "s": "species"}
     for suf, lname in level_map.items():
         files = sorted(glob.glob(os.path.join(work_dir, f"*.{suf}.bracken")))
         if not files:
@@ -201,7 +201,7 @@ def _process_diversity_level(file_list: List[str], in_dir: str, level_name: str)
 
 
 def combine_diversity(in_dir: str, out_dir: str, project: str) -> List[str]:
-    files = os.listdir(in_dir)
+    files = sorted(os.listdir(in_dir))
     outputs: List[str] = []
     g_files = [f for f in files if f.endswith(".diversity.g.txt")]
     s_files = [f for f in files if f.endswith(".diversity.s.txt")]
@@ -242,7 +242,7 @@ def combine_mpa_tables(work_dir: str, suffix: str, output: str) -> Optional[str]
     return output
 
 
-def merge_results(kraken_dir, bracken_dir, mpa_dir, helper_path,
+def merge_results(kraken_dir, mpa_dir, helper_path,
                   mpa_suffix='nohuman.kraken.mpa.std.txt',
                   report_suffix='nohuman.kraken.report.std.txt',
                   prefix=""):
@@ -275,8 +275,8 @@ def merge_results(kraken_dir, bracken_dir, mpa_dir, helper_path,
         subprocess.run(command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     _rename_otu_outputs(otu_output)
 
-    produced.extend(combine_all_bracken(bracken_dir, mpa_dir, prefix=prefix))
-    produced.extend(combine_diversity(bracken_dir, mpa_dir, prefix or "project"))
+    produced.extend(combine_all_bracken(kraken_dir, mpa_dir, prefix=prefix))
+    produced.extend(combine_diversity(kraken_dir, mpa_dir, prefix or "project"))
 
     log_success("Combined Kraken/Bracken results ready")
     return produced
@@ -339,8 +339,6 @@ def _merge_candidate_paths(mpa_dir, prefix):
     base_files = [
         _prefix_name(prefix, "1-combine_mpa_std.txt"),
         _prefix_name(prefix, "2-combined_bracken_results_genus.txt"),
-        _prefix_name(prefix, "2-combined_bracken_results_family.txt"),
-        _prefix_name(prefix, "2-combined_bracken_results_order.txt"),
         _prefix_name(prefix, "2-combined_bracken_results_species.txt"),
     ]
     return [os.path.join(mpa_dir, f) for f in base_files]
@@ -382,20 +380,20 @@ def _cleanup_merge_outputs(mpa_dir, prefix):
 # Email: interlaken@smu.edu.cn
 # Affiliation: Southern Medical University
 # Last Modified: 2025-11-15
-def run_merge_step(kraken_dir, bracken_dir, mpa_dir, helper_path,
+def run_merge_step(kraken_dir, mpa_dir, helper_path,
                    mpa_suffix='nohuman.kraken.mpa.std.txt',
                    report_suffix='nohuman.kraken.report.std.txt',
                    force=False,
                    prefix="",
                    step_number=10):
-    """Execute step 6 merging pipeline."""
+    """Merge host-filtered Kraken/Bracken outputs of one run into OTU/MPA matrices."""
     log_info("=" * 60)
     print_colorful_message(f"STEP {step_number}: Merge Kraken/Bracken outputs", 'cyan')
     log_info("=" * 60)
 
     done_flag = os.path.join(mpa_dir, _prefix_name(prefix, "step6.task.complete"))
     if os.path.exists(done_flag) and not force:
-        log_info("Skipped Step 6 (already merged)")
+        log_info(f"Skipped step {step_number} (already merged)")
         return True
 
     if _has_partial_merge_outputs(mpa_dir, prefix) and (force or not os.path.exists(done_flag)):
@@ -404,7 +402,6 @@ def run_merge_step(kraken_dir, bracken_dir, mpa_dir, helper_path,
 
     outputs = merge_results(
         kraken_dir,
-        bracken_dir,
         mpa_dir,
         helper_path,
         mpa_suffix=mpa_suffix,
@@ -415,8 +412,8 @@ def run_merge_step(kraken_dir, bracken_dir, mpa_dir, helper_path,
     if _outputs_ready(outputs):
         with open(done_flag, 'w') as f:
             f.write('Merge step complete')
-        log_success("STEP 6 completed successfully")
+        log_success(f"STEP {step_number} completed successfully")
         return True
 
-    log_warning("STEP 6 outputs incomplete; task flag not written")
+    log_warning(f"STEP {step_number} outputs incomplete; task flag not written")
     return False

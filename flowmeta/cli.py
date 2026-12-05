@@ -12,7 +12,7 @@ from .flowmeta_base import flowmeta_base, DEFAULT_SUFFIX1, DEFAULT_SUFFIX2
 # Email: interlaken@smu.edu.cn
 # Affiliation: Southern Medical University
 def _version():
-    return "0.3.1"
+    return "0.4.0"
 
 
 def build_base_parser(prog=None, add_help=True):
@@ -29,14 +29,15 @@ def build_base_parser(prog=None, add_help=True):
             "Step map: 1 fastp QC; 2 fastp integrity check (requires --check_result and no --skip_integrity_checks); "
             "3 Bowtie2 host removal; 4 host-removal integrity check; 5 optional host read export; "
             "6 Kraken2 DB copy to shared memory (disable with --no_shm); "
-            "7 Kraken2/Bracken classification; 8 report validation; 9 re-Bracken on full-spectrum reports + host-taxid filtering; "
-            "10 merge OTU/MPA/Bracken matrices. Use --step N to resume from a specific step."
+            "7 Kraken2 + Bracken (G/S) on full-spectrum reports -> 06-tax; 8 report validation; "
+            "9 host-taxid filtering of reports and Bracken tables -> 07-taxnh; "
+            "10 merge OTU/MPA/Bracken matrices -> 08-merge. Use --step N to resume from a specific step."
         ),
     )
     if add_help:
         parser.add_argument("-v", "--version", action="version", version=f"{prog} {_version()}")
     parser.add_argument("--input_dir", required=True, help="Directory containing raw FASTQ files")
-    parser.add_argument("--output_dir", required=True, help="Directory to write pipeline outputs")
+    parser.add_argument("--output_dir", required=True, help="Directory to write pipeline outputs (02-qc ... 08-merge)")
     parser.add_argument("--db_bowtie2", required=True, help="Path prefix to Bowtie2 host index")
     parser.add_argument("--db_kraken", required=True, help="Path to Kraken2 database")
     parser.add_argument("--threads", type=int, default=32, help="Threads per process")
@@ -46,7 +47,6 @@ def build_base_parser(prog=None, add_help=True):
     parser.add_argument("--host_retries", type=int, default=3, help="Retries when Bowtie2 host removal fails")
     parser.add_argument("--kraken_retries", type=int, default=3, help="Retries when Kraken2/Bracken fails")
     parser.add_argument("--kraken_confidence", type=float, default=0.2, help="kraken2 --confidence score threshold (0-1); default 0.2 (pass 0 to disable)")
-    parser.add_argument("--enable_bracken_step7", action="store_true", help="Enable Bracken during step 7; default runs Kraken2 only in step 7")
     parser.add_argument("--fastp_length_required", type=int, default=50, help="fastp --length_required (minimum read length)")
     parser.add_argument("--bracken_read_len", type=int, default=150, help="Bracken read length (-r); must match database<N>mers.kmer_distrib in Kraken2 DB")
     parser.add_argument("--min_count", type=int, default=10, help="Bracken minimum read threshold (-t) for abundance re-estimation")
@@ -172,7 +172,6 @@ def _run_base(args):
         "host_retries": args.host_retries,
         "kraken_retries": args.kraken_retries,
         "kraken_confidence": args.kraken_confidence,
-        "enable_bracken_step7": args.enable_bracken_step7,
         "copy_db_to_shm": not args.no_shm,
         "shm_path": args.shm_path,
         "bracken_read_len": args.bracken_read_len,

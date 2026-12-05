@@ -1,15 +1,13 @@
-"""Step 5: Remove host taxa from Kraken/Bracken results (embedded logic)."""
+"""Step 5: Remove host taxa from the Kraken reports and Bracken tables (embedded logic)."""
 
 import glob
 import math
 import os
 import random
-import re
 import shutil
-import subprocess
 from datetime import datetime
 from multiprocessing import Pool
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from ..utils import (
     log_info as base_log_info,
@@ -18,6 +16,7 @@ from ..utils import (
     log_error as base_log_error,
     print_colorful_message,
 )
+from .step4_kraken_bracken import BRACKEN_LEVELS
 
 try:  # optional dependency for Fisher's alpha
     from scipy.optimize import fsolve  # type: ignore
@@ -107,72 +106,6 @@ def _initialize_step_logger(output_dir):
 # Email: interlaken@smu.edu.cn
 # Affiliation: Southern Medical University
 # Last Modified: 2025-11-15
-def _format_version_string(raw_line, friendly_name):
-    if not raw_line:
-        return f"{friendly_name} version unknown"
-    line = raw_line.strip()
-    digit_match = re.search(r"(\d+(?:\.\d+)+)", line)
-    if digit_match:
-        return f"{friendly_name} v{digit_match.group(1)}"
-    lower_line = line.lower()
-    if "version" in lower_line:
-        after = line.lower().split("version", 1)[1].strip()
-        token = after.split()[0] if after else ""
-        if token:
-            token = token.lstrip("vV")
-            return f"{friendly_name} v{token}"
-    for piece in line.replace(",", " ").split():
-        if any(ch.isdigit() for ch in piece):
-            piece = piece.lstrip("vV")
-            return f"{friendly_name} v{piece}"
-    truncated = line if len(line) <= 40 else f"{line[:37]}..."
-    return f"{friendly_name} ({truncated})"
-
-
-# FlowMeta: Automated End-to-End Metagenomic Profiling Pipeline
-# Author: Dongqiang Zeng
-# Email: interlaken@smu.edu.cn
-# Affiliation: Southern Medical University
-# Last Modified: 2025-11-15
-def _detect_version(command, friendly_name):
-    try:
-        result = subprocess.run(
-            command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            check=False,
-        )
-        output = result.stdout.decode(errors="ignore").strip() or result.stderr.decode(errors="ignore").strip()
-        if output:
-            first_line = next((ln for ln in output.splitlines() if ln.strip()), "")
-            if first_line:
-                return _format_version_string(first_line, friendly_name)
-        if result.returncode != 0:
-            return f"{friendly_name} version check failed (exit {result.returncode})"
-    except FileNotFoundError:
-        return f"{friendly_name} not found"
-    except Exception:
-        pass
-    return f"{friendly_name} version unknown"
-
-
-# FlowMeta: Automated End-to-End Metagenomic Profiling Pipeline
-# Author: Dongqiang Zeng
-# Email: interlaken@smu.edu.cn
-# Affiliation: Southern Medical University
-# Last Modified: 2025-11-15
-def _detect_bracken_version():
-    version = _detect_version(["bracken", "-v"], "bracken")
-    if any(token in version for token in ("not found", "version check failed", "version unknown")):
-        return _detect_version(["bracken", "--version"], "bracken")
-    return version
-
-
-# FlowMeta: Automated End-to-End Metagenomic Profiling Pipeline
-# Author: Dongqiang Zeng
-# Email: interlaken@smu.edu.cn
-# Affiliation: Southern Medical University
-# Last Modified: 2025-11-15
 def _outputs_ready(paths):
     return all(os.path.exists(p) and os.path.getsize(p) > 0 for p in paths)
 
@@ -187,10 +120,9 @@ def _sample_outputs_exist(sample_id, out_dir):
         os.path.join(out_dir, f"{sample_id}.task.complete"),
         os.path.join(out_dir, f"{sample_id}.nohuman.kraken.report.txt"),
         os.path.join(out_dir, f"{sample_id}.nohuman.kraken.mpa.std.txt"),
-        os.path.join(out_dir, f"{sample_id}.g.bracken"),
-        os.path.join(out_dir, f"{sample_id}.s.bracken"),
     ]
-    return all(os.path.exists(path) and os.path.getsize(path) > 0 for path in required)
+    required.extend(os.path.join(out_dir, f"{sample_id}.{code}.bracken") for _, code in BRACKEN_LEVELS)
+    return _outputs_ready(required)
 
 
 def _cleanup_candidate_paths(sample_id, out_dir):
@@ -199,11 +131,8 @@ def _cleanup_candidate_paths(sample_id, out_dir):
         os.path.join(out_dir, f"{sample_id}.nohuman.kraken.report.txt"),
         os.path.join(out_dir, f"{sample_id}.nohuman.kraken.report.std.txt"),
         os.path.join(out_dir, f"{sample_id}.nohuman.kraken.mpa.std.txt"),
-        os.path.join(out_dir, f"{sample_id}.g.bracken"),
-        os.path.join(out_dir, f"{sample_id}.s.bracken"),
-        os.path.join(out_dir, f"{sample_id}.f.bracken"),
-        os.path.join(out_dir, f"{sample_id}.o.bracken"),
     ]
+    paths.extend(os.path.join(out_dir, f"{sample_id}.{code}.bracken") for _, code in BRACKEN_LEVELS)
     paths.extend(
         os.path.join(out_dir, f"{sample_id}.diversity.{level}.txt")
         for level in ("g", "s")
@@ -228,17 +157,6 @@ def _cleanup_incomplete_outputs(sample_id, out_dir):
     if removed:
         log_info(f"[{sample_id}] Removed {len(removed)} stale host-filtered Kraken files before rerun")
     return bool(removed)
-
-# FlowMeta: Automated End-to-End Metagenomic Profiling Pipeline
-# Author: Dongqiang Zeng
-# Email: interlaken@smu.edu.cn
-# Affiliation: Southern Medical University
-# Last Modified: 2025-11-15
-def _log_subprocess_failure(sample_id, tool_name, result):
-    stderr_output = result.stderr.decode(errors="replace") if result.stderr else ""
-    log_warning(f"[{sample_id}] {tool_name} failed (exit code {result.returncode})")
-    if stderr_output:
-        log_warning(f"[{sample_id}] {tool_name} stderr: {stderr_output}")
 
 
 # ---------------------------------------------------------------------------
@@ -470,9 +388,9 @@ def _standardize_report(in_report: str, out_report: str, host_taxids: set,
     return True
 
 
-def _drop_taxa_from_bracken(bracken_file: str, removed_taxids: set) -> Tuple[int, int]:
-    """Remove pruned taxa from a Bracken table and renormalise fraction_total_reads to sum to 1."""
-    with open(bracken_file, "r") as fin:
+def _drop_taxa_from_bracken(in_file: str, out_file: str, removed_taxids: set) -> Tuple[int, int]:
+    """Copy a full-spectrum Bracken table, dropping pruned taxa and renormalising fraction_total_reads to sum to 1."""
+    with open(in_file, "r") as fin:
         lines = fin.read().splitlines()
     if not lines:
         return 0, 0
@@ -488,7 +406,7 @@ def _drop_taxa_from_bracken(bracken_file: str, removed_taxids: set) -> Tuple[int
         else:
             kept.append(parts)
     total = sum(float(p[5]) for p in kept)
-    with open(bracken_file, "w") as fout:
+    with open(out_file, "w") as fout:
         fout.write(lines[0] + "\n")
         for p in kept:
             p[6] = f"{float(p[5]) / total:.5f}" if total else "0.00000"
@@ -496,14 +414,12 @@ def _drop_taxa_from_bracken(bracken_file: str, removed_taxids: set) -> Tuple[int
     return dropped, dropped_reads
 
 
-def process_one_sample_remove_host(sample_id, in_dir, out_dir, db_kraken, helper_path,
-                                   min_count=10, host_taxids=None, force=False, bracken_read_len=150):
-    """Prune host taxa from the Kraken report, re-estimate Bracken on the full-spectrum report,
-    drop the pruned taxa from the Bracken tables, and compute diversity.
+def process_one_sample_remove_host(sample_id, in_dir, out_dir, host_taxids=None, force=False):
+    """Drop host taxa from the Kraken report and from the Genus/Species Bracken tables of step 7.
 
-    Bracken spreads each node's direct reads over its descendant genomes, so the host genome
-    must still be present during estimation; otherwise ambiguous ancestor-level reads are
-    pushed onto microbes. Host rows are removed afterwards and fractions renormalised to 1."""
+    Bracken spreads each node's direct reads over its descendant genomes, so it must run on the
+    full-spectrum report (step 7, with the host genome present); otherwise ambiguous ancestor-level
+    reads are pushed onto microbes. Host rows are removed here and fractions renormalised to 1."""
     if host_taxids is None:
         host_taxids = {
             '33208', '6072', '33213', '33511', '7711', '89593', '7742', '7776',
@@ -515,6 +431,12 @@ def process_one_sample_remove_host(sample_id, in_dir, out_dir, db_kraken, helper
     rpt = os.path.join(in_dir, f"{sample_id}.kraken.report.txt")
     if not os.path.exists(rpt):
         log_warning(f"Missing Kraken report for {sample_id}")
+        return
+
+    src_tables = {code: os.path.join(in_dir, f"{sample_id}.{code}.bracken") for _, code in BRACKEN_LEVELS}
+    missing = [p for p in src_tables.values() if not _outputs_ready([p])]
+    if missing:
+        log_error(f"[{sample_id}] Bracken table missing in {in_dir}; run step 7 first: {missing}")
         return
 
     os.makedirs(out_dir, exist_ok=True)
@@ -543,37 +465,21 @@ def process_one_sample_remove_host(sample_id, in_dir, out_dir, db_kraken, helper
 
         convert_report_to_mpa(nohum_std, nohum_mpa, include_intermediate=False)
 
-        bracken_success = False
         host_reads = 0
-        for level, level_code in [('G', 'g'), ('S', 's'), ('F', 'f'), ('O', 'o')]:
-            bracken_output = os.path.join(out_dir, f"{sample_id}.{level_code}.bracken")
-            bracken_cmd = [
-                'bracken', '-d', db_kraken,
-                '-i', rpt,
-                '-o', bracken_output,
-                '-r', str(bracken_read_len),
-                '-l', level,
-                '-t', str(min_count)
-            ]
-            result = subprocess.run(bracken_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            if result.returncode != 0:
-                _log_subprocess_failure(sample_id, f'bracken ({level})', result)
-            else:
-                bracken_success = True
-                dropped, reads = _drop_taxa_from_bracken(bracken_output, removed_taxids)
-                if level == 'S':
-                    host_reads = reads
+        for code, src in src_tables.items():
+            dropped, reads = _drop_taxa_from_bracken(
+                src, os.path.join(out_dir, f"{sample_id}.{code}.bracken"), removed_taxids)
+            if code == 's':
+                host_reads = reads
 
-        if not bracken_success:
-            log_warning(f"[{sample_id}] Bracken failed; outputs may be empty")
-
-        for level_code in ['g', 's']:
-            bracken_file = os.path.join(out_dir, f"{sample_id}.{level_code}.bracken")
-            diversity_output = os.path.join(out_dir, f"{sample_id}.diversity.{level_code}.txt")
+        for code in src_tables:
+            bracken_file = os.path.join(out_dir, f"{sample_id}.{code}.bracken")
+            diversity_output = os.path.join(out_dir, f"{sample_id}.diversity.{code}.txt")
             if os.path.isfile(bracken_file) and os.path.getsize(bracken_file) > 0:
                 write_alpha_diversity(bracken_file, diversity_output)
 
-        outputs = [nohum_rpt, nohum_std, nohum_mpa]
+        outputs = [nohum_rpt, nohum_std, nohum_mpa] + [
+            os.path.join(out_dir, f"{sample_id}.{code}.bracken") for code in src_tables]
         if _outputs_ready(outputs):
             with open(done_flag, 'w') as f:
                 f.write('Host removal from Kraken results complete')
@@ -582,8 +488,6 @@ def process_one_sample_remove_host(sample_id, in_dir, out_dir, db_kraken, helper
             missing = [p for p in outputs if not (os.path.exists(p) and os.path.getsize(p) > 0)]
             log_warning(f"Filtered Kraken outputs missing for {sample_id}: {missing}; task flag not written")
 
-    except subprocess.CalledProcessError as e:
-        log_warning(f"Bracken/MPA error for {sample_id}: {e}")
     except Exception as e:
         log_warning(f"Unexpected error for {sample_id}: {str(e)}")
 
@@ -593,19 +497,13 @@ def process_one_sample_remove_host(sample_id, in_dir, out_dir, db_kraken, helper
 # Email: interlaken@smu.edu.cn
 # Affiliation: Southern Medical University
 # Last Modified: 2025-11-15
-def run_remove_host_counts(in_dir, out_dir, db_kraken, helper_path,
-                            batch_size=1, min_count=10, force=False, step_number=9, bracken_read_len=150):
-    """Batch remove host taxa from Kraken reports (embedded logic)."""
+def run_remove_host_counts(in_dir, out_dir, batch_size=1, force=False, step_number=9):
+    """Batch-remove host taxa from the Kraken reports and Genus/Species Bracken tables of step 7."""
     os.makedirs(out_dir, exist_ok=True)
     _initialize_step_logger(out_dir)
 
-    bracken_version = _detect_bracken_version()
-
     log_info("=" * 60)
-    print_colorful_message(
-        f"STEP {step_number}: Remove host taxa from Kraken results (bracken {bracken_version})",
-        'cyan'
-    )
+    print_colorful_message(f"STEP {step_number}: Remove host taxa from Kraken/Bracken results", 'cyan')
     log_info("=" * 60)
     if _LOG_FILE_PATH:
         log_info(f"Step log file: {_LOG_FILE_PATH}")
@@ -628,30 +526,27 @@ def run_remove_host_counts(in_dir, out_dir, db_kraken, helper_path,
         if skipped and pending:
             log_info(f"Skipping {skipped} samples (already processed)")
         elif skipped and not pending:
-            log_success(f"STEP 5 already complete: {original_total}/{original_total} samples present")
+            log_success(f"STEP {step_number} already complete: {original_total}/{original_total} samples present")
             return original_total
         sample_ids = pending
 
-    log_info(f"Samples to process: {len(sample_ids)} | batch_size={batch_size} | bracken -r {bracken_read_len} -t {min_count} on full-spectrum Kraken reports; host taxa dropped afterwards")
+    log_info(
+        f"Samples to process: {len(sample_ids)} | batch_size={batch_size} | "
+        f"host taxa dropped from full-spectrum reports and Bracken tables; fractions renormalised to 1")
 
     if not sample_ids:
         log_warning("No samples require processing (force disabled)")
         return 0
 
+    args = [(sid, in_dir, out_dir, None, force) for sid in sample_ids]
     if batch_size > 1:
         with Pool(processes=batch_size) as pool:
-            pool.starmap(
-                process_one_sample_remove_host,
-                [(sid, in_dir, out_dir, db_kraken, helper_path, min_count, None, force, bracken_read_len)
-                 for sid in sample_ids]
-            )
+            pool.starmap(process_one_sample_remove_host, args)
     else:
-        for sid in sample_ids:
-            process_one_sample_remove_host(
-                sid, in_dir, out_dir, db_kraken, helper_path, min_count, None, force, bracken_read_len
-            )
+        for sample_args in args:
+            process_one_sample_remove_host(*sample_args)
 
     success = sum(1 for sid in sample_ids if os.path.exists(
         os.path.join(out_dir, f"{sid}.task.complete")))
-    log_success(f"STEP 5 completed: {success}/{len(sample_ids)} samples processed")
+    log_success(f"STEP {step_number} completed: {success}/{len(sample_ids)} samples processed")
     return success

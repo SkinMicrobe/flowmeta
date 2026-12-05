@@ -272,6 +272,7 @@
   <p><strong>代码仓库：</strong> <a href="https://github.com/SkinMicrobe/FlowMeta" target="_blank" rel="noopener">https://github.com/SkinMicrobe/FlowMeta</a></p>
   <p><strong>作者：</strong> 曾东强 (Dongqiang Zeng) · 南方医科大学</p>
   <p><strong>邮箱：</strong> <a href="mailto:interlaken@smu.edu.cn">interlaken@smu.edu.cn</a></p>
+  <p><strong>版本：</strong> 对应 flowmeta 0.4.0（输出目录 06-tax / 07-taxnh / 08-merge；Bracken 仅属、种两级）</p>
 </div>
 
 <!-- ======================================================================= -->
@@ -333,21 +334,21 @@
         <div class="step-number">7</div>
         <div class="step-title">物种分类</div>
         <div class="step-tool">🧬 Kraken2</div>
-        <div class="step-io">03-hr → 06-ku/07-bracken</div>
+        <div class="step-io">03-hr → 06-tax</div>
       </div>
       <div class="arrow-right">→</div>
       <div class="step-card">
         <div class="step-number">8</div>
         <div class="step-title">验证</div>
         <div class="step-tool">✓ 内置验证</div>
-        <div class="step-io">06-ku 检查</div>
+        <div class="step-io">06-tax 报告检查</div>
       </div>
       <div class="arrow-right">→</div>
       <div class="step-card">
         <div class="step-number">9</div>
         <div class="step-title">宿主过滤</div>
         <div class="step-tool">🧬 Kraken2</div>
-        <div class="step-io">06-ku → 08-ku2</div>
+        <div class="step-io">06-tax → 07-taxnh</div>
       </div>
     </div>
 
@@ -356,7 +357,7 @@
         <div class="step-number">10</div>
         <div class="step-title">矩阵合并</div>
         <div class="step-tool">🐍 pandas</div>
-        <div class="step-io">08-ku2 → 09-mpa</div>
+        <div class="step-io">07-taxnh → 08-merge</div>
       </div>
     </div>
   </div>
@@ -393,25 +394,29 @@
 ├── <span class="file">SAMPLE001_host_R1.fastq.gz</span>  <span class="comment"># 用于 HLA/mtDNA 分析</span>
 └── <span class="file">SAMPLE001_host_R2.fastq.gz</span>
               <span class="flow-arrow">↓</span>
-<span class="comment">步骤 7: Kraken2 物种分类</span>
-<span class="dir">06-ku/</span>     <span class="dir">07-bracken/</span>
-├── <span class="file">SAMPLE001.kraken.report.std.txt</span>   <span class="comment"># 分类报告</span>
-├── <span class="file">SAMPLE001.kraken.output.std.txt</span>   <span class="comment"># 分类详情</span>
-├── <span class="file">SAMPLE001.kraken.task.complete</span>
+<span class="comment">步骤 7: Kraken2 物种分类 + Bracken（属/种两级）</span>
+<span class="dir">06-tax/</span>
+├── <span class="file">SAMPLE001.kraken.report.txt</span>   <span class="comment"># 分类报告</span>
+├── <span class="file">SAMPLE001.g.bracken</span>   <span class="comment"># Bracken 属级表（含人全谱）</span>
+├── <span class="file">SAMPLE001.s.bracken</span>   <span class="comment"># Bracken 种级表（含人全谱）</span>
+├── <span class="file">SAMPLE001.kraken.output.txt</span>   <span class="comment"># 分类详情（跑完可删）</span>
+├── <span class="file">SAMPLE001.task.complete</span>
 └── ...
               <span class="flow-arrow">↓</span>
-<span class="comment">步骤 9: 宿主分类过滤 + 重新分类</span>
-<span class="dir">08-ku2/</span>
+<span class="comment">步骤 9: 宿主分类过滤（删宿主行，比例重新归一）</span>
+<span class="dir">07-taxnh/</span>
 ├── <span class="file">SAMPLE001.nohuman.kraken.mpa.std.txt</span>    <span class="comment"># MPA 格式</span>
 ├── <span class="file">SAMPLE001.nohuman.kraken.report.std.txt</span> <span class="comment"># 过滤后报告</span>
-├── <span class="file">SAMPLE001.nohuman.bracken</span>                <span class="comment"># Bracken 丰度</span>
+├── <span class="file">SAMPLE001.g.bracken</span>                <span class="comment"># Bracken 属级（已删宿主行）</span>
+├── <span class="file">SAMPLE001.s.bracken</span>                <span class="comment"># Bracken 种级（已删宿主行）</span>
 └── <span class="file">SAMPLE001.task.complete</span>
               <span class="flow-arrow">↓</span>
 <span class="comment">步骤 10: 结果矩阵合并</span>
-<span class="dir">09-mpa/</span>
-├── <span class="file">prefix_combined.otu.tsv</span>      <span class="comment"># OTU 表 (物种 × 样本)</span>
-├── <span class="file">prefix_combined.mpa.tsv</span>      <span class="comment"># MPA 表 (分类路径 × 样本)</span>
-├── <span class="file">prefix_combined.bracken.tsv</span>  <span class="comment"># Bracken 合并表</span>
+<span class="dir">08-merge/</span>
+├── <span class="file">1-combine_mpa_std.txt</span>      <span class="comment"># MPA 合并表</span>
+├── <span class="file">2-combined_bracken_results_genus.txt</span>  <span class="comment"># Bracken 属级合并表</span>
+├── <span class="file">2-combined_bracken_results_species.txt</span>  <span class="comment"># Bracken 种级合并表</span>
+├── <span class="file">count_separated/count_data_{C,O,F,G,S}.csv</span>  <span class="comment"># Kraken2 各级计数表（非 Bracken）</span>
 └── <span class="file">step6.task.complete</span>
   </div>
 </div>
@@ -704,12 +709,12 @@
     <div class="grid-2">
       <div class="info-box">
         <h4>📝 功能描述</h4>
-        <p>使用 Kraken2 进行物种分类，可选运行 Bracken 丰度估计：</p>
+<p>使用 Kraken2 进行物种分类，再在含人全谱报告上运行 Bracken（属/种两级）估计丰度：</p>
         <ul style="margin: 10px 0 10px 20px;">
           <li>k-mer 精确匹配分类</li>
           <li>快速分类速度</li>
           <li>Bracken 丰度校正</li>
-          <li>支持多分类级别</li>
+<li>Bracken 只产出属、种两级表</li>
         </ul>
       </div>
 
@@ -718,7 +723,7 @@
         <table class="param-table">
           <tr><th>参数</th><th>默认值</th><th>说明</th></tr>
           <tr><td><code>--kraken_retries</code></td><td>3</td><td>失败重试次数</td></tr>
-          <tr><td><code>--enable_bracken_step7</code></td><td>False</td><td>步骤 7 运行 Bracken</td></tr>
+<tr><td><code>--kraken_confidence</code></td><td>0.2</td><td>kraken2 置信度阈值</td></tr>
           <tr><td><code>--batch</code></td><td>2</td><td>并行样本数</td></tr>
         </table>
       </div>
@@ -741,16 +746,17 @@ kraken2 --db $db_kraken \
 <span class="flow-arrow">↓</span>
 
 <span class="comment">输出:</span>
-<span class="dir">06-ku/</span>
-├── <span class="file">SAMPLE001.kraken.report.std.txt</span>    <span class="comment"># 分类报告</span>
-├── <span class="file">SAMPLE001.kraken.output.std.txt</span>    <span class="comment"># 分类详情</span>
-└── <span class="file">SAMPLE001.kraken.task.complete</span>
+<span class="dir">06-tax/</span>
+├── <span class="file">SAMPLE001.kraken.report.txt</span>    <span class="comment"># 分类报告（带物种名，步骤 7 断点）</span>
+├── <span class="file">SAMPLE001.kraken.report.std.txt</span>    <span class="comment"># 标准六列报告</span>
+├── <span class="file">SAMPLE001.kraken.mpa.std.txt</span>       <span class="comment"># MPA 格式</span>
+├── <span class="file">SAMPLE001.kraken.output.txt</span>        <span class="comment"># 逐条 read 分类详情（跑完可删）</span>
+└── <span class="file">SAMPLE001.task.complete</span>
 
-<span class="comment">如果启用 Bracken:</span>
-<span class="dir">07-bracken/</span>
-├── <span class="file">SAMPLE001.S.bracken</span>               <span class="comment"># 种级</span>
-├── <span class="file">SAMPLE001.G.bracken</span>               <span class="comment"># 属级</span>
-└── <span class="file">SAMPLE001.F.bracken</span>               <span class="comment"># 科级</span>
+<span class="comment">Bracken（属/种两级，在含人全谱报告上运行）:</span>
+<span class="dir">06-tax/</span>
+├── <span class="file">SAMPLE001.g.bracken</span>               <span class="comment"># 属级</span>
+├── <span class="file">SAMPLE001.s.bracken</span>               <span class="comment"># 种级</span>
     </div>
 
     <div class="tip">
@@ -765,22 +771,20 @@ kraken2 --db $db_kraken \
       <div class="detail-step-title">Kraken 报告验证</div>
     </div>
 
-    <p>验证 Kraken2 报告文件的格式和内容完整性。</p>
+<p>逐样本检查 <code>06-tax/*.kraken.report.txt</code>（步骤 7 的断点文件）是否非空。</p>
 
     <div class="step-diagram">
 <span class="comment">验证项:</span>
-├── 文件存在性
-├── 文件格式正确性
-├── 报告头格式
-└── 至少有一条分类记录
+├── 报告存在（06-tax/*.kraken.report.txt）
+└── 报告非空（0 字节 = 分类失败）
 
 <span class="flow-arrow">↓</span>
 
 <span class="comment">返回: (有效样本数, 无效样本数)</span>
 
 <span class="comment">无效样本:</span>
-├── 记录日志警告
-└── 继续处理其他样本
+├── 记录日志警告，并删除该样本的 kraken.* / *.bracken / task.complete
+└── 步骤 7 按 --kraken_retries 重试（已有报告的样本不重跑）
     </div>
   </div>
 
@@ -788,17 +792,17 @@ kraken2 --db $db_kraken \
   <div class="detail-step">
     <div class="detail-step-header">
       <div class="detail-step-num">9</div>
-      <div class="detail-step-title">宿主分类过滤 + 重新分类</div>
+<div class="detail-step-title">宿主分类过滤（删宿主行 + 重新归一）</div>
     </div>
 
     <div class="grid-2">
       <div class="info-box">
         <h4>📝 功能描述</h4>
-        <p>从 Kraken 报告中移除宿主相关分类（如人类），重新运行 Bracken：</p>
+<p>从含人全谱 Kraken 报告与步骤 7 的属/种 Bracken 表中移除宿主相关分类（如人类），再把比例重新归一到 1（不重跑 Bracken）：</p>
         <ul style="margin: 10px 0 10px 20px;">
           <li>移除人类/宿主 taxid</li>
           <li>保留微生物分类</li>
-          <li>重新估计丰度</li>
+<li>Bracken 表删宿主行、比例重新归一</li>
           <li>计算多样性指数（可选）</li>
         </ul>
       </div>
@@ -807,13 +811,13 @@ kraken2 --db $db_kraken \
         <h4>🔧 关键参数</h4>
         <table class="param-table">
           <tr><th>参数</th><th>默认值</th><th>说明</th></tr>
-          <tr><td><code>--min_count</code></td><td>4</td><td>Bracken 最小计数</td></tr>
+          <tr><td><code>--min_count</code></td><td>10</td><td>Bracken 最小计数</td></tr>
         </table>
       </div>
     </div>
 
     <div class="step-diagram">
-<span class="comment">输入: 06-ku/SAMPLE001.kraken.report.std.txt</span>
+<span class="comment">输入: 06-tax/SAMPLE001.kraken.report.txt（含人全谱）+ 06-tax/SAMPLE001.g.bracken / .s.bracken（步骤 7 的 Bracken 表）</span>
 
 <span class="flow-arrow">↓ 过滤宿主分类</span>
 
@@ -826,18 +830,15 @@ kraken2 --db $db_kraken \
 <span class="flow-arrow">↓</span>
 
 <span class="comment">输出:</span>
-<span class="dir">08-ku2/</span>
+<span class="dir">07-taxnh/</span>
 ├── <span class="file">SAMPLE001.nohuman.kraken.mpa.std.txt</span>      <span class="comment"># MPA 格式</span>
 ├── <span class="file">SAMPLE001.nohuman.kraken.report.std.txt</span> <span class="comment"># 过滤后报告</span>
+├── <span class="file">SAMPLE001.g.bracken</span>              <span class="comment"># 属级，来自步骤 7，已删宿主行并重新归一</span>
+├── <span class="file">SAMPLE001.s.bracken</span>              <span class="comment"># 种级，来自步骤 7，已删宿主行并重新归一</span>
+├── <span class="file">SAMPLE001.diversity.{g,s}.txt</span>      <span class="comment"># 多样性指数</span>
 └── <span class="file">SAMPLE001.task.complete</span>
 
-<span class="flow-arrow">↓ 重新运行 Bracken</span>
-
-<span class="comment">Bracken 输出:</span>
-├── <span class="file">SAMPLE001.nohuman.bracken</span>               <span class="comment"># 重新估计的丰度</span>
-├── <span class="file">SAMPLE001.nohuman.S.bracken</span>
-├── <span class="file">SAMPLE001.nohuman.G.bracken</span>
-└── <span class="file">SAMPLE001.nohuman.F.bracken</span>
+<span class="comment">注: 步骤 9 不重跑 Bracken，只删步骤 7 表中的宿主行并把比例重新归一到 1。</span>
 
 <span class="comment">可选: 计算多样性指数</span>
 ├── Shannon's diversity
@@ -880,11 +881,11 @@ kraken2 --db $db_kraken \
     </div>
 
     <div class="step-diagram">
-<span class="comment">输入: 所有样本的 08-ku2/ 目录</span>
+<span class="comment">输入: 所有样本的 07-taxnh/ 目录</span>
 <span class="comment">      ├── SAMPLE001.nohuman.kraken.mpa.std.txt</span>
-<span class="comment">      ├── SAMPLE001.nohuman.bracken</span>
+<span class="comment">      ├── SAMPLE001.g.bracken / SAMPLE001.s.bracken</span>
 <span class="comment">      ├── SAMPLE002.nohuman.kraken.mpa.std.txt</span>
-<span class="comment">      ├── SAMPLE002.nohuman.bracken</span>
+<span class="comment">      ├── SAMPLE002.g.bracken / SAMPLE002.s.bracken</span>
 <span class="comment">      └── ...</span>
 
 <span class="flow-arrow">↓ 调用 helper 脚本</span>
@@ -907,10 +908,12 @@ kraken2 --db $db_kraken \
 
 <span class="flow-arrow">↓</span>
 
-<span class="comment">输出: 09-mpa/</span>
-├── <span class="file">prefix_combined.mpa.tsv</span>        <span class="comment"># 物种路径 × 样本矩阵</span>
-├── <span class="file">prefix_combined.bracken.tsv</span>     <span class="comment"># Bracken 丰度表</span>
-├── <span class="file">prefix_combined.otu.tsv</span>         <span class="comment"># OTU 表</span>
+<span class="comment">输出: 08-merge/</span>
+<span class="file">1-combine_mpa_std.txt</span>                        <span class="comment"># 物种路径 × 样本矩阵</span>
+├── <span class="file">2-combined_bracken_results_genus.txt</span>     <span class="comment"># Bracken 属级丰度表</span>
+├── <span class="file">2-combined_bracken_results_species.txt</span>   <span class="comment"># Bracken 种级丰度表</span>
+├── <span class="file">01-project-diversity.genus.txt</span> / <span class="file">02-project-diversity.species.txt</span>   <span class="comment"># 各样本多样性指数</span>
+├── <span class="file">count_separated/count_data_{C,O,F,G,S}.csv</span>   <span class="comment"># Kraken2 各级计数表</span>
 └── <span class="file">step6.task.complete</span>
 
 <span class="comment">格式示例:</span>
@@ -1071,8 +1074,8 @@ flowmeta_base \
       <tr><td><code>--skip_host_extract</code></td><td>False</td><td>跳过步骤 5</td></tr>
       <tr><td><code>--no_shm</code></td><td>-</td><td>禁用共享内存缓存</td></tr>
       <tr><td><code>--fastp_length_required</code></td><td>50</td><td>fastp 最小读长</td></tr>
-      <tr><td><code>--enable_bracken_step7</code></td><td>False</td><td>步骤 7 运行 Bracken</td></tr>
-      <tr><td><code>--min_count</code></td><td>4</td><td>Bracken 最小计数</td></tr>
+<tr><td><code>--kraken_confidence</code></td><td>0.2</td><td>kraken2 置信度阈值</td></tr>
+      <tr><td><code>--min_count</code></td><td>10</td><td>Bracken 最小计数</td></tr>
     </tbody>
   </table>
 </div>
@@ -1090,8 +1093,8 @@ flowmeta_base \
     <tbody>
       <tr><td><code>*.task.complete</code></td><td><code>02-qc/</code></td><td>步骤 1: fastp 质控完成</td></tr>
       <tr><td><code>*.task.complete</code></td><td><code>03-hr/</code></td><td>步骤 3: 宿主去除完成</td></tr>
-      <tr><td><code>*.kraken.task.complete</code></td><td><code>06-ku/</code></td><td>步骤 7: Kraken 分类完成</td></tr>
-      <tr><td><code>*.task.complete</code></td><td><code>08-ku2/</code></td><td>步骤 9: 宿主过滤完成</td></tr>
+<tr><td><code>*.task.complete</code></td><td><code>06-tax/</code></td><td>步骤 7: Kraken 分类 + 属/种 Bracken 完成（断点 = Kraken2 报告）</td></tr>
+      <tr><td><code>*.task.complete</code></td><td><code>07-taxnh/</code></td><td>步骤 9: 宿主过滤完成</td></tr>
     </tbody>
   </table>
 
@@ -1150,6 +1153,7 @@ flowmeta_base \
     <p><strong>维护者：</strong> 曾东强 (Dongqiang Zeng)</p>
     <p><strong>机构：</strong> 南方医科大学 (Southern Medical University)</p>
     <p><strong>邮箱：</strong> <a href="mailto:interlaken@smu.edu.cn">interlaken@smu.edu.cn</a></p>
+  <p><strong>版本：</strong> 对应 flowmeta 0.4.0（输出目录 06-tax / 07-taxnh / 08-merge；Bracken 仅属、种两级）</p>
   </div>
 
   <h3>引用</h3>

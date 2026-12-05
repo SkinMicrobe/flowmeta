@@ -25,6 +25,14 @@ FlowMeta 将两大类微生物组分析流程封装为统一的 Python 命令行
 - 可配置项目前缀标识合并输出。
 - 详细的逐步骤日志。
 
+## 0.4.0 更新说明
+
+- **输出目录改名**：`06-ku` / `07-bracken` / `08-ku2` / `09-mpa` → `06-tax` / `07-taxnh` / `08-merge`，Bracken 表与其来源的 Kraken2 报告放在同一目录。
+- **Bracken 只做到属、种两级**（`SAMPLE.g.bracken`、`SAMPLE.s.bracken`），不再产出科/目级表与科/目合并矩阵。
+- **Kraken2 报告是步骤 7 的断点**：已有报告直接复用，只补算缺失的 Bracken 表；`*.kraken.output.txt` 跑完后可删。
+- 去掉 `--enable_bracken_step7`（步骤 7 必跑 Bracken）。步骤 9 不再运行 Bracken：只删步骤 7 表中的宿主谱系行并把比例重新归一。
+- ≤ 0.3.x 的旧运行目录可原地换名：`tools/migrate_layout_v0.4.0.sh <output_dir>`（旧目录先带 sha256 清单归档）。
+
 ## 安装
 
 ### 方式 A：使用 environment.yml（推荐）
@@ -154,7 +162,7 @@ flowmeta_amplicon \
 | 参数 | 说明 |
 | --- | --- |
 | `--input_dir` | 原始 FASTQ 目录，默认期望 `_1.fastq.gz` / `_2.fastq.gz` 配对。 |
-| `--output_dir` | 流程工作目录，自动创建 `02-qc` 至 `09-mpa`。 |
+| `--output_dir` | 流程工作目录，自动创建 `02-qc` 至 `08-merge`。 |
 | `--db_bowtie2` | Bowtie2 索引前缀。 |
 | `--db_kraken` | Kraken2 数据库目录，需含 `hash.k2d`、`opts.k2d`、`taxo.k2d`。 |
 | `--threads` | 线程数（默认 32）。 |
@@ -163,7 +171,6 @@ flowmeta_amplicon \
 | `--min_count` | Bracken 最小 read 阈值 `-t`（默认 10）。 |
 | `--skip_integrity_checks` | 跳过 FASTQ 完整性检查。 |
 | `--check_result` | 启用步骤 2/4 的完整性检查。 |
-| `--enable_bracken_step7` | 在步骤 7 同时运行 Bracken（默认仅 Kraken2）。 |
 | `--kraken_confidence` | 向 kraken2 传递 `--confidence` 置信度阈值（0–1，默认 `0.2`；传 `0` 关闭）。修改后步骤 7 起的旧结果口径失效，需配 `--force` 重跑。 |
 | `--project_prefix` | 合并输出前缀（如 `SMOOTH-`）。 |
 | `--force` | 忽略检查点标记，强制重跑。 |
@@ -198,10 +205,10 @@ flowmeta_amplicon \
 | 4 | 去宿主 FASTQ 完整性检查（需 `--check_result`） |
 | 5 | 可选：samtools 导出宿主 reads |
 | 6 | 将 Kraken2 数据库拷贝到共享内存 |
-| 7 | Kraken2/Bracken 分类 |
+| 7 | Kraken2 分类，再在含人全谱报告上跑属/种两级 Bracken（仍含人源读段）→ `06-tax/` |
 | 8 | Kraken 报告验证 |
-| 9 | 在含人全谱报告上重跑 Bracken，再从报告与 Bracken 表中删宿主 TaxID 行（比例重新归一到 1） |
-| 10 | 合并 OTU/MPA/Bracken 矩阵 |
+| 9 | 从报告与步骤 7 的 Bracken 表中删宿主 TaxID 行（比例重新归一到 1）→ `07-taxnh/` |
+| 10 | 合并 OTU/MPA/Bracken 矩阵 → `08-merge/` |
 
 ### 16S 扩增子
 
@@ -224,10 +231,9 @@ flowmeta_amplicon \
 03-hr/            # 去宿主 FASTQ
 04-bam/           # Bowtie2 BAM 及统计
 05-host/          # 可选的宿主 reads 导出
-06-ku/            # Kraken2 报告
-07-bracken/       # Bracken 丰度表
-08-ku2/           # 去宿主报告 + Bracken 表（已删宿主行）+ 多样性
-09-mpa/           # 最终 OTU/MPA/汇总矩阵
+06-tax/           # Kraken2 报告 + 属/种 Bracken 表 + 多样性（仍含人源读段）
+07-taxnh/         # 去宿主报告 + 属/种 Bracken 表（已删宿主行、比例归一）+ 多样性
+08-merge/         # 合并的 OTU/MPA/Bracken 矩阵（属/种）
 ```
 
 ### 16S 扩增子

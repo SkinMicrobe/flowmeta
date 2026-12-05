@@ -131,10 +131,9 @@ def log_path_overview(paths, shm_path):
         ("hr", "03-hr"),
         ("bam", "04-bam"),
         ("host", "05-host"),
-        ("kraken", "06-ku"),
-        ("bracken", "07-bracken"),
-        ("kraken_filtered", "08-ku2"),
-        ("mpa", "09-mpa"),
+        ("kraken", "06-tax"),
+        ("kraken_filtered", "07-taxnh"),
+        ("mpa", "08-merge"),
     ]
     log_info("Path overview for this run:")
     for key, label in ordered_keys:
@@ -161,7 +160,6 @@ def flowmeta_base(
     host_retries=3,
     kraken_retries=3,
     kraken_confidence=0.2,
-    enable_bracken_step7=False,
     copy_db_to_shm=True,
     shm_path=None,
     bracken_read_len=150,
@@ -227,10 +225,9 @@ def flowmeta_base(
         "hr": ensure_dir(os.path.join(output_dir, "03-hr")),
         "bam": ensure_dir(os.path.join(output_dir, "04-bam")),
         "host": ensure_dir(os.path.join(output_dir, "05-host")),
-        "kraken": ensure_dir(os.path.join(output_dir, "06-ku")),
-        "bracken": ensure_dir(os.path.join(output_dir, "07-bracken")),
-        "kraken_filtered": ensure_dir(os.path.join(output_dir, "08-ku2")),
-        "mpa": ensure_dir(os.path.join(output_dir, "09-mpa")),
+        "kraken": ensure_dir(os.path.join(output_dir, "06-tax")),
+        "kraken_filtered": ensure_dir(os.path.join(output_dir, "07-taxnh")),
+        "mpa": ensure_dir(os.path.join(output_dir, "08-merge")),
     }
 
     if not shm_path:
@@ -241,7 +238,7 @@ def flowmeta_base(
         raise FlowMetaError(f"--bracken_read_len must be a positive integer, got {bracken_read_len}")
     if min_count < 0:
         raise FlowMetaError(f"--min_count must be >= 0, got {min_count}")
-    if should_run_step(7) or should_run_step(9):
+    if should_run_step(7):
         kmer_file = os.path.join(db_kraken, f"database{bracken_read_len}mers.kmer_distrib")
         if not os.path.isfile(kmer_file):
             avail = sorted(p.name for p in Path(db_kraken).glob("database*mers.kmer_distrib"))
@@ -309,6 +306,21 @@ def flowmeta_base(
             log_info(
                 f"Step 10 prerequisites satisfied: {filtered_mpa} host-filtered MPA files / "
                 f"{host_bracken} Bracken tables detected"
+            )
+            return
+        if start_step == 9:
+            reports = count_kraken_reports()
+            genus_tables = count_files(paths["kraken"], "*.g.bracken")
+            species_tables = count_files(paths["kraken"], "*.s.bracken")
+            if not reports or not genus_tables or genus_tables != species_tables:
+                raise FlowMetaError(
+                    "Step 9 requires the Genus/Species Bracken tables produced by step 7, but they are missing "
+                    f"or incomplete in {paths['kraken']} (Kraken reports={reports}, *.g.bracken={genus_tables}, "
+                    f"*.s.bracken={species_tables}); run with --step 7 first"
+                )
+            log_info(
+                f"Step 9 prerequisites satisfied: {reports} Kraken reports / "
+                f"{genus_tables} Genus + {species_tables} Species Bracken tables detected"
             )
 
     def safe_count(counter_fn):
@@ -448,14 +460,13 @@ def flowmeta_base(
         for attempt in range(1, kraken_retries + 1):
             log_info(f"Kraken/Bracken pass {attempt}/{kraken_retries}")
             run_kraken_bracken(
-                paths["hr"], paths["kraken"], paths["bracken"],
+                paths["hr"], paths["kraken"],
                 db_kraken=kraken_db_path,
                 helper_path=helper_itm,
                 batch_size=batch_size,
                 num_threads=threads,
                 se=se,
                 force=force,
-                run_bracken=enable_bracken_step7,
                 kraken_confidence=kraken_confidence,
                 bracken_read_len=bracken_read_len,
                 min_count=min_count,
@@ -482,19 +493,16 @@ def flowmeta_base(
     elif not should_run_step(8):
         log_step_skip(8, "Kraken report validation")
 
-    # Step 9: Re-run Bracken on the full-spectrum reports, then drop host taxa from reports and Bracken tables
+    # Step 9: Drop host taxa from the full-spectrum reports and from the step-7 Bracken tables
     if should_run_step(9):
         announce_step(9, "Kraken host cleanup (remove human taxa)", count_kraken_reports)
         run_remove_host_counts(
-            paths["kraken"], paths["kraken_filtered"], kraken_db_path,
-            helper_path=helper_itm,
+            paths["kraken"], paths["kraken_filtered"],
             batch_size=batch_size,
-            min_count=min_count,
-            bracken_read_len=bracken_read_len,
             force=force,
             step_number=9,
         )
-        summarize_step("Kraken host cleanup", "Bracken on full-spectrum reports + filter human taxa", True)
+        summarize_step("Kraken host cleanup", "filter human taxa from reports and Bracken tables", True)
     else:
         log_step_skip(9, "Kraken host cleanup (remove human taxa)")
 
@@ -512,7 +520,6 @@ def flowmeta_base(
             lambda: f"{count_filtered_mpa()} MPA / {count_bracken_tables()} Bracken",
         )
         run_merge_step(
-            paths["kraken_filtered"],
             paths["kraken_filtered"],
             paths["mpa"],
             helper_path=helper_itm,
