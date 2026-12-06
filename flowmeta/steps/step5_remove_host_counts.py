@@ -2,6 +2,7 @@
 
 import glob
 import math
+import numpy as np
 import os
 import random
 import shutil
@@ -273,6 +274,7 @@ def _fisher_alpha(N: float, S: float) -> Optional[float]:
         return None
 
     def eqn(a: float) -> float:
+        a = np.asarray(a).item()  # fsolve passes a 1-element array; math.log() rejects it on numpy >= 2
         return a * math.log(1 + N / a) - S
 
     try:

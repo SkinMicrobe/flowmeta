@@ -12,7 +12,7 @@ from .flowmeta_base import flowmeta_base, DEFAULT_SUFFIX1, DEFAULT_SUFFIX2
 # Email: interlaken@smu.edu.cn
 # Affiliation: Southern Medical University
 def _version():
-    return "0.5.0"
+    return "0.5.1"
 
 
 def build_base_parser(prog=None, add_help=True):

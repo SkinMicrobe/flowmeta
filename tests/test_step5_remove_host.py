@@ -1,4 +1,5 @@
-"""Self-checks for step 9: host taxa are dropped from the step-7 Bracken tables and from the reports.
+"""Self-checks for step 9: host taxa are dropped from the step-7 Bracken tables and from the reports,
+and Fisher's alpha is solved instead of being reported as NA.
 
 Bracken itself is not run here any more (it ran on the full-spectrum report in step 7).
 
@@ -133,6 +134,21 @@ def test_step_drops_host_from_step7_tables_without_running_bracken():
             with open(os.path.join(out_dir, name)) as fh:
                 assert "9606" not in fh.read()
         assert os.path.getsize(os.path.join(out_dir, "s1.nohuman.kraken.mpa.std.txt")) > 0
+
+
+def test_fishers_alpha_is_solved_instead_of_na():
+    import math
+    import warnings
+    from flowmeta.steps import step5_remove_host_counts as m
+
+    # fsolve hands its equation a 1-element ndarray. numpy >= 2 refuses to feed it to math.log() and the
+    # error is swallowed into NA; on numpy 1.25+ that refusal is still only a DeprecationWarning, so make it an error.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        for N, S in ((1000.0, 2), (3064074.0, 203), (12.0, 11)):
+            alpha = m._fisher_alpha(N, S)
+            assert alpha is not None and math.isfinite(alpha) and alpha > 0, (N, S, alpha)
+            assert abs(alpha * math.log(1 + N / alpha) - S) < 1e-6 * S, (N, S, alpha)
 
 
 def test_missing_step7_table_is_not_silently_accepted():

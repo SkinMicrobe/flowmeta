@@ -309,6 +309,10 @@ ls dist/
 
 ## Release Notes
 
+### 0.5.1
+
+- Fixed `Fisher's alpha` being reported as `NA` on NumPy ≥ 2: the solver hands its equation a 1-element array, which NumPy ≥ 2 refuses to convert inside `math.log()`, and step 9 fell back to `NA`. NumPy 1.x results are unchanged.
+
 ### 0.5.0
 
 - **`08-merge` rebuilt as per-rank matrices** with one shared layout: `name`, `taxonomy_id`, then one column per sample (samples sorted by id).
